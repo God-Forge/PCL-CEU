@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.RegularExpressions;
 
 namespace PCL.Core.Modpack;
@@ -79,6 +79,14 @@ public sealed class ExportRuleSet {
         var target = normalizedPath.Replace('\\', '/');
         if (pattern.EndsWith('/')) {
             var prefix = pattern.TrimEnd('/');
+            // 目录规则也可能带通配符（如 kubejs*/），此时必须走通配匹配，
+            // 否则字面前缀比较永远不成立，规则形同虚设。
+            if (prefix.IndexOfAny(['*', '?']) >= 0) {
+                // 前缀本身按通配匹配，后面允许跟任意深度的子路径
+                var regex = new Regex("^" + GlobBody(prefix) + "(/.*)?$",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                return regex.IsMatch(target);
+            }
             return target.Equals(prefix, StringComparison.OrdinalIgnoreCase)
                    || target.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase);
         }
@@ -89,8 +97,9 @@ public sealed class ExportRuleSet {
                || target.StartsWith(pattern + "/", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static Regex GlobToRegex(string pattern) {
-        var builder = new StringBuilder("^");
+    /// <summary>把通配模式转成正则片段（不含首尾锚点）。</summary>
+    private static string GlobBody(string pattern) {
+        var builder = new StringBuilder();
         foreach (var character in pattern) {
             builder.Append(character switch {
                 '*' => "[^/]*",
@@ -98,8 +107,12 @@ public sealed class ExportRuleSet {
                 _ => Regex.Escape(character.ToString())
             });
         }
-        builder.Append('$');
-        return new Regex(builder.ToString(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return builder.ToString();
+    }
+
+    private static Regex GlobToRegex(string pattern) {
+        return new Regex("^" + GlobBody(pattern) + "$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
     /// <summary>把规则集描述成一行，便于日志排查。</summary>

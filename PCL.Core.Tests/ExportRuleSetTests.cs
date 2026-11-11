@@ -1,4 +1,4 @@
-using PCL.Core.Modpack;
+﻿using PCL.Core.Modpack;
 
 namespace PCL.Core.Tests;
 
@@ -71,6 +71,36 @@ public class ExportRuleSetTests {
             ExportRuleSet.Parse("mods/"), ExportRuleSet.Parse("mods/")
         ]);
         await Assert.That(merged.Includes.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task 带通配符的目录规则能匹配内容() {
+        var rules = ExportRuleSet.Parse("kubejs*/");
+        await Assert.That(rules.ShouldInclude("kubejs/server_scripts/a.js")).IsTrue();
+        await Assert.That(rules.ShouldInclude("kubejs1/data/x.json")).IsTrue();
+        await Assert.That(rules.ShouldInclude("other/a.js")).IsFalse();
+    }
+
+    [Test]
+    public async Task 多级通配目录规则() {
+        var rules = ExportRuleSet.Parse("template*/");
+        await Assert.That(rules.ShouldInclude("template1/level.dat")).IsTrue();
+        await Assert.That(rules.ShouldInclude("templateABC/region/r.0.0.mca")).IsTrue();
+        await Assert.That(rules.ShouldInclude("mods/x.jar")).IsFalse();
+    }
+
+    [Test]
+    public async Task 带通配符的排除目录规则生效() {
+        var rules = ExportRuleSet.Parse("kubejs*/|!kubejs*/probe/");
+        await Assert.That(rules.ShouldInclude("kubejs/server_scripts/a.js")).IsTrue();
+        await Assert.That(rules.ShouldInclude("kubejs/probe/tmp.json")).IsFalse();
+    }
+
+    [Test]
+    public async Task 纯字面目录规则仍然有效() {
+        var rules = ExportRuleSet.Parse("mods/");
+        await Assert.That(rules.ShouldInclude("mods/a.jar")).IsTrue();
+        await Assert.That(rules.ShouldInclude("config/a.json")).IsFalse();
     }
 
     [Test]

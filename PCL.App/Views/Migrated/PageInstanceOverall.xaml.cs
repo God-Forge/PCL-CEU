@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -194,7 +194,7 @@ public partial class PageInstanceOverall : PCL.App.Controls.MyPageRight {
             "版本删除确认", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (answer != MessageBoxResult.Yes) return;
         try {
-            InstanceManagementService.Delete(InstancePath);
+            InstanceManagementService.Delete(InstancePath, _current.Folder.Versions);
             AppServices.Settings.InvalidateInstanceCache(InstancePath);
             AppServices.SelectedInstanceName = null;
             Refresh();

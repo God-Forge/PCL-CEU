@@ -1,4 +1,4 @@
-using System.Threading;
+﻿using System.Threading;
 using Newtonsoft.Json.Linq;
 using PCL.Core.Minecraft;
 
@@ -94,6 +94,42 @@ public class InstanceManagementServiceTests {
         File.WriteAllText(Path.Combine(folder, "PCL", "Setup.ini"),
             $"CustomInfo:旧描述\r\nIsStar:True\r\nDisplayType:0\r\nPath:{folder}\r\n");
         return folder;
+    }
+
+    [Test]
+    public async Task 删除实例时校验必须位于版本库内() {
+        var folder = CreateInstance("delete-guard");
+        var versions = Path.GetDirectoryName(folder)!;
+        try {
+            // 传了 versions 根但目标不在其下：拒绝
+            var outside = Path.Combine(Path.GetTempPath(), "pcl-outside-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(outside);
+            await Assert.That(() => InstanceManagementService.Delete(outside, versions))
+                .Throws<ArgumentException>();
+            await Assert.That(Directory.Exists(outside)).IsTrue();
+            Directory.Delete(outside, true);
+
+            // 不允许直接删除 versions 本身
+            await Assert.That(() => InstanceManagementService.Delete(versions, versions))
+                .Throws<ArgumentException>();
+            await Assert.That(Directory.Exists(versions)).IsTrue();
+        } finally {
+            var root = Path.GetDirectoryName(versions)!;
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Test]
+    public async Task 正常实例可以删除() {
+        var folder = CreateInstance("delete-ok");
+        var versions = Path.GetDirectoryName(folder)!;
+        try {
+            InstanceManagementService.Delete(folder, versions);
+            await Assert.That(Directory.Exists(folder)).IsFalse();
+        } finally {
+            var root = Path.GetDirectoryName(versions)!;
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
     }
 
 }

@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text;
 using System.Threading;
 using Newtonsoft.Json.Linq;
@@ -147,9 +147,23 @@ public static class InstanceManagementService {
         return target;
     }
 
-    public static void Delete(string instanceFolder) {
+    /// <summary>
+    /// 删除一个实例目录。
+    /// <paramref name="versionsRoot"/> 给定时会校验待删目录严格位于其下，
+    /// 避免误传上层目录或磁盘根把整个实例库删掉。
+    /// </summary>
+    public static void Delete(string instanceFolder, string? versionsRoot = null) {
         var path = Normalize(instanceFolder);
         if (!Directory.Exists(path)) return;
+        if (!string.IsNullOrWhiteSpace(versionsRoot)) {
+            var root = Normalize(versionsRoot);
+            // 必须是 versions 的子目录，不能是 versions 本身
+            if (!PCL.Core.IO.PathGuard.IsSameOrInside(path, root)
+                || string.Equals(path, root, StringComparison.OrdinalIgnoreCase)) {
+                throw new ArgumentException("待删除目录不在实例库内：" + path, nameof(instanceFolder));
+            }
+        }
+        PCL.Core.IO.PathGuard.EnsureCanDelete(path);
         Directory.Delete(path, true);
     }
 

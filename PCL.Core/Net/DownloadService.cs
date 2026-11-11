@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -57,11 +57,14 @@ public sealed class HttpDownloadService : IDownloadService, IDisposable {
 
     private readonly HttpClient _client;
 
-    public HttpDownloadService() {
-        var handler = new HttpClientHandler {
-            AutomaticDecompression = DecompressionMethods.None,
-            AllowAutoRedirect = true
-        };
+    public HttpDownloadService() : this(new HttpClientHandler {
+        AutomaticDecompression = DecompressionMethods.None,
+        AllowAutoRedirect = true
+    }) { }
+
+    /// <summary>供测试注入自定义消息处理器，模拟超时等场景。</summary>
+    public HttpDownloadService(HttpMessageHandler handler) {
+        ArgumentNullException.ThrowIfNull(handler);
         _client = new HttpClient(handler) {
             Timeout = Timeout.InfiniteTimeSpan
         };
@@ -103,7 +106,8 @@ public sealed class HttpDownloadService : IDownloadService, IDisposable {
                         Bytes = new FileInfo(target).Length,
                         SourceUrl = url
                     };
-                } catch (OperationCanceledException) {
+                } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
+                    // 只有调用方主动取消才向上抛；内部超时（CancelAfter 触发）应走重试
                     throw;
                 } catch (Exception ex) {
                     lastError = ex;

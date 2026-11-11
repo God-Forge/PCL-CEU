@@ -1,4 +1,4 @@
-using PCL.Core.Minecraft;
+﻿using PCL.Core.Minecraft;
 
 namespace PCL.Core.Tests;
 
@@ -44,6 +44,38 @@ public class InstanceCloneServiceTests {
             File.WriteAllText(Path.Combine(source, "source.json"), """{"id":"source"}""");
             await Assert.That(() => InstanceCloneService.Clone(source, target, new InstanceCloneOptions()))
                 .Throws<IOException>();
+        } finally {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Test]
+    public async Task 目标与源相同时拒绝删除() {
+        var root = CreateRoot();
+        try {
+            var source = Path.Combine(root, "versions", "same");
+            Directory.CreateDirectory(source);
+            File.WriteAllText(Path.Combine(source, "same.json"), """{"id":"same"}""");
+            File.WriteAllText(Path.Combine(source, "data.txt"), "keep me");
+            // 目标和源相同且允许覆盖：必须拒绝，源文件不能丢
+            await Assert.That(() => InstanceCloneService.Clone(source, source,
+                new InstanceCloneOptions { Overwrite = true })).Throws<ArgumentException>();
+            await Assert.That(File.Exists(Path.Combine(source, "data.txt"))).IsTrue();
+        } finally {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Test]
+    public async Task 目标是源的上层目录时拒绝删除() {
+        var root = CreateRoot();
+        try {
+            var source = Path.Combine(root, "versions", "child");
+            Directory.CreateDirectory(source);
+            File.WriteAllText(Path.Combine(source, "child.json"), """{"id":"child"}""");
+            var parent = Path.Combine(root, "versions");
+            await Assert.That(() => InstanceCloneService.Clone(source, parent,
+                new InstanceCloneOptions { Overwrite = true })).Throws<ArgumentException>();
         } finally {
             Directory.Delete(root, true);
         }

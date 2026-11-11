@@ -19,11 +19,13 @@ public sealed class InstanceCloneOptions {
 public static class InstanceCloneService {
 
     public static string Clone(string sourceFolder, string targetFolder, InstanceCloneOptions options) {
-        sourceFolder = Path.GetFullPath(sourceFolder).TrimEnd(Path.DirectorySeparatorChar);
-        targetFolder = Path.GetFullPath(targetFolder).TrimEnd(Path.DirectorySeparatorChar);
+        sourceFolder = PCL.Core.IO.PathGuard.Normalize(sourceFolder);
+        targetFolder = PCL.Core.IO.PathGuard.Normalize(targetFolder);
         if (!Directory.Exists(sourceFolder)) throw new DirectoryNotFoundException("源实例不存在：" + sourceFolder);
+        // 删除目标前必须校验：不能是源本身、源的上层、源的下级，也不能是磁盘根
         if (Directory.Exists(targetFolder)) {
             if (!options.Overwrite) throw new IOException("目标实例已存在：" + targetFolder);
+            PCL.Core.IO.PathGuard.EnsureCanDelete(targetFolder, sourceFolder);
             Directory.Delete(targetFolder, true);
         }
 

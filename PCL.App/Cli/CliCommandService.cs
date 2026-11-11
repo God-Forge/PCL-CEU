@@ -49,7 +49,7 @@ public static class CliCommandService {
                 PrintHelp();
                 return 0;
             case "--list":
-                foreach (var version in MinecraftVersionScanner.Scan(paths.Base)) {
+                foreach (var version in MinecraftVersionScanner.Scan(paths.Minecraft)) {
                     Console.WriteLine($"{version.Id}\t{version.Type}\t{version.LibrariesCount} libs{(version.Error is null ? "" : "\t" + version.Error)}");
                 }
                 return 0;
@@ -195,7 +195,7 @@ public static class CliCommandService {
                 return PageSmokeService.Run();
             case "--install":
                 if (args.Length < 2) return MissingArgument("--install <版本>");
-                var folder = new VanillaInstallService().InstallAsync(paths.Base, args[1]).GetAwaiter().GetResult();
+                var folder = new VanillaInstallService().InstallAsync(paths.Minecraft, args[1]).GetAwaiter().GetResult();
                 Console.WriteLine("安装完成：" + folder);
                 return 0;
             case "--modpack-import":

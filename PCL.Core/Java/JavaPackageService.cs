@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Text;
 using Newtonsoft.Json.Linq;
 
@@ -81,20 +81,30 @@ public static class JavaPackageService {
             ["createdUtc"] = info.CreatedUtc.ToString("O")
         }.ToString(Newtonsoft.Json.Formatting.None);
 
+        // 先写临时文件：ZipArchiveMode.Create 遇到同名文件会抛异常，
+        // 若直接写目标再在失败时删除，会把用户已有的包一并删掉。
+        var tempPath = outputFull + ".tmp-" + Guid.NewGuid().ToString("N");
         try {
-            using var zip = ZipFile.Open(outputFull, ZipArchiveMode.Create);
-            AddText(zip, ManifestEntry, manifest);
-            foreach (var file in Directory.EnumerateFiles(info.JavaHome, "*", SearchOption.AllDirectories)) {
-                var relative = GetRelativePath(info.JavaHome, file).Replace('\\', '/');
-                if (string.Equals(relative, ManifestEntry, StringComparison.OrdinalIgnoreCase)) continue;
-                if (string.Equals(System.IO.Path.GetFullPath(file), outputFull, StringComparison.OrdinalIgnoreCase)) continue;
-                var entry = zip.CreateEntry(relative, CompressionLevel.Fastest);
-                using var output = entry.Open();
-                using var input = File.OpenRead(file);
-                input.CopyTo(output);
+            using (var zip = ZipFile.Open(tempPath, ZipArchiveMode.Create)) {
+                AddText(zip, ManifestEntry, manifest);
+                foreach (var file in Directory.EnumerateFiles(info.JavaHome, "*", SearchOption.AllDirectories)) {
+                    var relative = GetRelativePath(info.JavaHome, file).Replace('\\', '/');
+                    if (string.Equals(relative, ManifestEntry, StringComparison.OrdinalIgnoreCase)) continue;
+                    var full = System.IO.Path.GetFullPath(file);
+                    // 跳过输出包本身与临时文件，避免把自己打包进去
+                    if (string.Equals(full, outputFull, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(full, tempPath, StringComparison.OrdinalIgnoreCase)) continue;
+                    var entry = zip.CreateEntry(relative, CompressionLevel.Fastest);
+                    using var output = entry.Open();
+                    using var input = File.OpenRead(file);
+                    input.CopyTo(output);
+                }
             }
+            // 成功后再原子替换目标文件
+            File.Move(tempPath, outputFull, overwrite: true);
         } catch {
-            try { if (File.Exists(outputFull)) File.Delete(outputFull); } catch { }
+            // 只清理本次新建的临时文件，绝不动用户原有的包
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
             throw;
         }
 

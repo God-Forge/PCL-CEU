@@ -18,8 +18,9 @@ public partial class PageOtherHelpDetail : PCL.App.Controls.MyPageRight {
     public bool Init(string xamlContent) {
         try {
             if (string.IsNullOrWhiteSpace(xamlContent)) return false;
-            var content = xamlContent.Replace("clr-namespace:PCL;assembly=PCL-0.9.2ceu", "clr-namespace:PCL.App.Controls")
-                .Replace("clr-namespace:PCL", "clr-namespace:PCL.App.Controls");
+            // 一次性映射：分两次 Replace 会把第一遍的结果再次替换，得到
+            // PCL.App.Controls.App.Controls 而导致解析失败
+            var content = PCL.Core.Tools.HelpXamlNamespaceMapper.Map(xamlContent);
             if (!content.TrimStart().StartsWith("<StackPanel", StringComparison.OrdinalIgnoreCase)) {
                 content = "<StackPanel xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
                           "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" " +

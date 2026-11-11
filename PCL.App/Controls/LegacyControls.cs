@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using MeloongCore;
@@ -41,12 +41,17 @@ public class MyCard : System.Windows.Controls.StackPanel {
     private bool _canSwap;
     private bool _isSwapped;
 
+    // 记录折叠前的可见性，展开时还原，避免覆盖调用方原本设置的显示状态
+    private readonly PCL.Core.Ui.VisibilityStateTracker<System.Windows.UIElement> _visibility = new();
+
     public string? Title {
         get => _titleBlock?.Text;
         set {
             if (string.IsNullOrWhiteSpace(value)) {
                 if (_titleBlock is not null) Children.Remove(_titleBlock);
                 _titleBlock = null;
+                // 标题移除后卡片无法再展开，必须把之前折叠的内容还原
+                RestoreAllChildren();
                 return;
             }
             if (_titleBlock is null) {
@@ -80,8 +85,31 @@ public class MyCard : System.Windows.Controls.StackPanel {
         var titleIndex = _titleBlock is null ? -1 : Children.IndexOf(_titleBlock);
         for (var i = 0; i < Children.Count; i++) {
             if (i == titleIndex) continue;
-            Children[i].Visibility = _isSwapped ? Visibility.Collapsed : Visibility.Visible;
+            var child = Children[i];
+            if (_isSwapped) {
+                // 只记录折叠前的状态；已经是 Collapsed 的不覆盖原记录
+                if (child.Visibility != Visibility.Collapsed) _visibility.Capture(child, true);
+                else _visibility.Capture(child, false);
+                child.Visibility = Visibility.Collapsed;
+            } else if (_visibility.Release(child) is { } original) {
+                // 展开时恢复调用方原本的可见性，而不是一律设为 Visible
+                child.Visibility = original ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
+    }
+
+    /// <summary>把之前折叠的内容按原状态还原（用于标题被移除的场景）。</summary>
+    private void RestoreAllChildren() {
+        foreach (var pair in _visibility.ReleaseAll()) {
+            pair.Key.Visibility = pair.Value ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>子元素在折叠状态下被加入时，立即同步折叠状态。</summary>
+    protected override void OnVisualChildrenChanged(
+        System.Windows.DependencyObject? visualAdded, System.Windows.DependencyObject? visualRemoved) {
+        base.OnVisualChildrenChanged(visualAdded, visualRemoved);
+        if (_isSwapped) UpdateSwapState();
     }
 
 }

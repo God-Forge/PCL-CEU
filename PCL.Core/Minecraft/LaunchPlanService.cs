@@ -123,18 +123,9 @@ public static class LaunchPlanService {
     }
 
     private static JObject ResolveVersionJson(string mcFolder, string versionName, JObject versionJson) {
-        var current = (JObject)versionJson.DeepClone();
-        var parent = current["inheritsFrom"]?.ToString();
-        var guard = 0;
-        while (!string.IsNullOrWhiteSpace(parent) && guard++ < 16) {
-            var path = Path.Combine(mcFolder, "versions", parent!, parent! + ".json");
-            if (!File.Exists(path)) break;
-            var parentJson = JObject.Parse(File.ReadAllText(path));
-            parentJson.Merge(current);
-            current = parentJson;
-            parent = current["inheritsFrom"]?.ToString();
-        }
-        return current;
+        // 继承链合并交给 VersionJsonInheritance：父版本名从父 JSON 自身读取，
+        // 否则合并结果里残留的 inheritsFrom 会让循环反复读取同一个父文件。
+        return VersionJsonInheritance.Merge(versionJson, VersionJsonInheritance.FileLoader(mcFolder));
     }
 
 }

@@ -59,7 +59,8 @@ public static class AdvancedMaintenanceService {
                     foreach (var library in LibraryResolver.Resolve(json, mcFolder)) {
                         var source = Path.Combine(mcFolder, library.LocalPath);
                         if (!File.Exists(source)) continue;
-                        var target = Path.Combine(temp, "libraries", library.LocalPath);
+                        // LocalPath 已包含 libraries 前缀，不能再拼一次
+                        var target = Path.Combine(temp, library.LocalPath);
                         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                         File.Copy(source, target, true);
                     }

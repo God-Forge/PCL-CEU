@@ -49,8 +49,10 @@ public partial class PageInstanceOverall : PCL.App.Controls.MyPageRight {
         _loading = true;
         try {
             var instances = AppServices.MinecraftFolders.ScanAll();
-            _current = instances.FirstOrDefault(instance =>
-                           string.Equals(instance.Version.Folder, AppServices.SelectedInstanceName, StringComparison.OrdinalIgnoreCase))
+            // 同名版本可能存在于多个 Minecraft 文件夹，必须连路径一起匹配，
+            // 否则显示、重命名与删除都可能作用在错误的实例上。
+            _current = PCL.Core.Minecraft.InstanceMatcher.Find(
+                           instances, AppServices.SelectedInstanceName, AppServices.SelectedMinecraftPath)
                        ?? instances.FirstOrDefault();
             if (_current is not null) {
                 AppServices.SelectedInstanceName = _current.Version.Folder;

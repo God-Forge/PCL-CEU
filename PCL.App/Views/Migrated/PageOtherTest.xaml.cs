@@ -870,9 +870,25 @@ public partial class PageOtherTest : PCL.App.Controls.MyPageRight {
     }
 
     private void MigrateInstance() {
+        if (string.IsNullOrWhiteSpace(InstanceName)) {
+            NotificationService.Warning("请先选择一个实例。");
+            return;
+        }
         var folders = MeloongCore.Wpf.Dialogs.SelectFolder("选择目标 Minecraft 文件夹", false, MinecraftPath);
         if (folders.Count == 0) return;
         var target = Path.Combine(folders[0], "versions", InstanceName);
+        // 动手前先校验：目标与源重叠时 Migrate 内部的 Overwrite 会先删源实例
+        var problem = PCL.Core.Minecraft.InstanceMigrationGuard.Validate(InstancePath, target);
+        if (problem is not null) {
+            NotificationService.Warning(problem, "迁移实例");
+            return;
+        }
+        if (PCL.Core.Minecraft.InstanceMigrationGuard.TargetExists(target)) {
+            var answer = System.Windows.MessageBox.Show(
+                "目标位置已存在同名实例：\r\n" + target + "\r\n\r\n继续将覆盖该实例，是否继续？",
+                "迁移实例", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (answer != MessageBoxResult.Yes) return;
+        }
         try {
             AdvancedMaintenanceService.Migrate(InstancePath, target, false);
             NotificationService.Info("实例已迁移：" + target);

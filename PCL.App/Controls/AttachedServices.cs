@@ -44,14 +44,29 @@ public static class SettingService {
                     break;
                 }
                 case System.Windows.Controls.ComboBox comboBox: {
-                    var defaultValue = comboBox.SelectedItem is System.Windows.Controls.ComboBoxItem item
-                        ? (GetValue(item) ?? item.Content?.ToString() ?? "")
+                    var defaultValue = comboBox.SelectedItem is System.Windows.Controls.ComboBoxItem defaultItem
+                        ? (GetValue(defaultItem) ?? defaultItem.Content?.ToString() ?? "")
                         : (comboBox.Text ?? "");
                     var value = GetOrRegister(key, defaultValue, instancePath);
-                    comboBox.SelectedItem = FindComboItem(comboBox, Convert.ToString(value));
+                    var options = comboBox.Items.OfType<System.Windows.Controls.ComboBoxItem>()
+                        .Select(entry => GetValue(entry) ?? entry.Content?.ToString())
+                        .ToList();
+                    var index = PCL.Core.Ui.ComboBoxSelectionMatcher.IndexOf(options, Convert.ToString(value));
+                    if (index >= 0) {
+                        // 绑定阶段的赋值不应回写设置
+                        _suppressingSelectionChanged = true;
+                        try {
+                            comboBox.SelectedIndex = index;
+                        } finally {
+                            _suppressingSelectionChanged = false;
+                        }
+                    }
+                    // index < 0：保存值不在选项里，保持默认选中，
+                    // 不能把 SelectedItem 置空——那会触发写回把配置清成空串
                     comboBox.SelectionChanged += (_, _) => {
-                        var selected = comboBox.SelectedItem is System.Windows.Controls.ComboBoxItem item
-                            ? (GetValue(item) ?? item.Content?.ToString() ?? "")
+                        if (_suppressingSelectionChanged) return;
+                        var selected = comboBox.SelectedItem is System.Windows.Controls.ComboBoxItem selectedItem
+                            ? (GetValue(selectedItem) ?? selectedItem.Content?.ToString() ?? "")
                             : (comboBox.Text ?? "");
                         AppServices.Settings.Set(key, selected, instancePath);
                     };
@@ -74,6 +89,9 @@ public static class SettingService {
         } catch {
         }
     }
+
+    // 绑定阶段给控件赋初值时抑制 SelectionChanged 回写
+    [ThreadStatic] private static bool _suppressingSelectionChanged;
 
     private static object? GetOrRegister(string key, object? defaultValue, string? instancePath) {
         try {

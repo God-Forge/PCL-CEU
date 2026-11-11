@@ -15,10 +15,13 @@ public partial class HomeView : System.Windows.Controls.UserControl {
     public HomeView() {
         InitializeComponent();
         InstanceList.SelectionChanged += (_, _) => {
-            var text = InstanceList.SelectedItem?.ToString();
-            if (!string.IsNullOrWhiteSpace(text)) {
-                AppServices.SelectedInstanceName = text.Split('·')[0].Trim();
-            }
+            // 按索引取真实对象：显示文本首段是版本 JSON 的 id，
+            // 与文件夹名可能不同，用它拼路径会指向不存在的目录。
+            var selection = PCL.Core.Minecraft.InstanceSelectionResolver
+                .Resolve(_instances, InstanceList.SelectedIndex);
+            if (selection is null) return;
+            AppServices.SelectedInstanceName = selection.Value.VersionFolder;
+            AppServices.SelectedMinecraftPath = selection.Value.MinecraftPath;
         };
         Refresh();
     }

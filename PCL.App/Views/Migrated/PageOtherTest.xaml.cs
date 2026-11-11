@@ -341,7 +341,17 @@ public partial class PageOtherTest : PCL.App.Controls.MyPageRight {
         var selected = ChooseItem(backups.Select(item => $"{item.WorldName}  {item.CreatedUtc:MM-dd HH:mm}").ToList(), "选择要恢复的世界备份");
         if (selected is null) return;
         var backup = backups[backups.Select(item => $"{item.WorldName}  {item.CreatedUtc:MM-dd HH:mm}").ToList().IndexOf(selected)];
-        var target = Path.Combine(InstancePath, "saves", backup.WorldName);
+        var nameProblem = PCL.Core.Worlds.WorldNameGuard.Validate(backup.WorldName);
+        if (nameProblem is not null) {
+            NotificationService.Warning("该备份的世界名称不合法，无法恢复：" + nameProblem, "恢复世界");
+            return;
+        }
+        var savesRoot = Path.Combine(InstancePath, "saves");
+        var target = Path.Combine(savesRoot, backup.WorldName);
+        if (!PCL.Core.IO.PathGuard.IsSameOrInside(target, savesRoot)) {
+            NotificationService.Warning("恢复目标超出存档目录，已取消。", "恢复世界");
+            return;
+        }
         new WorldBackupService().Restore(backup.Path, target, BackupRoot, InstanceName);
         NotificationService.Info("世界已恢复。");
     }

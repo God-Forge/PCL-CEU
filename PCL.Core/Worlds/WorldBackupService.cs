@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -19,6 +19,9 @@ public sealed class WorldBackupInfo {
     public WorldBackupKind Kind { get; init; }
     public DateTime CreatedUtc { get; init; }
     public long Size { get; init; }
+
+    /// <summary>非空表示这条备份不可安全恢复，内容是原因。</summary>
+    public string? Problem { get; init; }
 
 }
 
@@ -92,6 +95,7 @@ public sealed class WorldBackupService {
                     Path = zipPath,
                     InstanceName = info["instance"]?.ToString() ?? instanceName,
                     WorldName = info["world"]?.ToString() ?? Path.GetFileNameWithoutExtension(zipPath),
+                    Problem = WorldNameGuard.Validate(info["world"]?.ToString()),
                     Kind = ParseKind(info["kind"]?.ToString()),
                     CreatedUtc = created,
                     Size = new FileInfo(zipPath).Length
@@ -120,6 +124,10 @@ public sealed class WorldBackupService {
 
     public WorldBackupInfo Restore(string backupPath, string targetFolder, string backupRoot, string instanceName) {
         if (!File.Exists(backupPath)) throw new FileNotFoundException("备份不存在", backupPath);
+        // 目标目录名来自备份元数据，必须限制为单段合法名称，避免越界到实例目录之外
+        var targetName = Path.GetFileName(Path.GetFullPath(targetFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        var nameProblem = WorldNameGuard.Validate(targetName);
+        if (nameProblem is not null) throw new ArgumentException("恢复目标名称非法：" + nameProblem, nameof(targetFolder));
 
         WorldBackupInfo? safety = null;
         if (Directory.Exists(targetFolder) && Directory.EnumerateFileSystemEntries(targetFolder).Any()) {

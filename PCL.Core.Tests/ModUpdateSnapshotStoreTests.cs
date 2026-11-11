@@ -1,4 +1,4 @@
-using PCL.Core.Mods;
+﻿using PCL.Core.Mods;
 
 namespace PCL.Core.Tests;
 
@@ -129,6 +129,27 @@ public class ModUpdateSnapshotStoreTests {
             }
             await Assert.That(ModUpdateSnapshotStore.List(mods).Count)
                 .IsLessThanOrEqualTo(ModUpdateSnapshotStore.MaxSnapshots);
+        } finally {
+            Directory.Delete(mods, true);
+        }
+    }
+
+    [Test]
+    public async Task 达到上限后新快照仍然保留() {
+        var mods = TempMods();
+        try {
+            for (var i = 0; i < ModUpdateSnapshotStore.MaxSnapshots + 3; i++) {
+                var entry = CreateUpdated(mods, "m" + i, $"m{i}-1.jar", $"m{i}-2.jar");
+                var recorded = ModUpdateSnapshotStore.Record(mods, [entry]);
+                await Assert.That(recorded).IsNotNull();
+                await Task.Delay(2);
+            }
+            var list = ModUpdateSnapshotStore.List(mods);
+            await Assert.That(list.Count).IsEqualTo(ModUpdateSnapshotStore.MaxSnapshots);
+            // 关键断言：最新记录的那条必须在列表里，且排在最前
+            await Assert.That(list[0].Entries[0].ModId).IsEqualTo("m" + (ModUpdateSnapshotStore.MaxSnapshots + 2));
+            // 最早的几条应已被丢弃
+            await Assert.That(list.Any(item => item.Entries[0].ModId == "m0")).IsFalse();
         } finally {
             Directory.Delete(mods, true);
         }

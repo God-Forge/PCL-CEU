@@ -1,4 +1,4 @@
-using Newtonsoft.Json;
+﻿using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace PCL.Core.Mods;
@@ -91,7 +91,10 @@ public static class ModUpdateSnapshotStore {
             CreatedAt = DateTime.Now,
             Entries = valid
         };
-        var all = new List<ModUpdateSnapshot>(List(modsFolder)) { snapshot };
+        // List() 返回「最新在前」，新快照必须放在最前再截断，
+        // 否则追加到末尾后会被 Take(MaxSnapshots) 直接丢弃。
+        var all = new List<ModUpdateSnapshot> { snapshot };
+        all.AddRange(List(modsFolder));
         Save(modsFolder, all.Take(MaxSnapshots).ToList());
         Logger.Info($"已记录 Mod 更新快照：{snapshot.Describe()}");
         return snapshot;

@@ -1,4 +1,4 @@
-using PCL.Core.Net;
+﻿using PCL.Core.Net;
 
 namespace PCL.Core.Modpack;
 
@@ -84,13 +84,21 @@ public sealed class ModpackInstaller {
             Logger.Warn(ex, "整合包 overrides 解压失败");
         }
 
+        // 一个文件都没落地（既没下载也没解压覆盖文件）却有跳过项时不能算成功，
+        // 否则 CurseForge 这类只带 projectID/fileID 的清单会显示「导入成功」但内容为空。
+        var nothingInstalled = downloaded == 0 && overrides == 0;
+        var nothingInstalledButSkipped = nothingInstalled && skipped > 0;
+        var message = $"下载 {downloaded} 个文件，失败 {failed} 个，跳过 {skipped} 个，解压 {overrides} 个覆盖文件。";
+        if (nothingInstalledButSkipped) {
+            message += " 该整合包清单只包含项目/文件 ID，暂不支持自动解析下载地址，没有安装任何文件。";
+        }
         return new ModpackInstallResult {
-            Success = failed == 0,
+            Success = failed == 0 && !nothingInstalledButSkipped,
             Downloaded = downloaded,
             Failed = failed,
             Skipped = skipped,
             Overrides = overrides,
-            Message = $"下载 {downloaded} 个文件，失败 {failed} 个，跳过 {skipped} 个，解压 {overrides} 个覆盖文件。"
+            Message = message
         };
     }
 

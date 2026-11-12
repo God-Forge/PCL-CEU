@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace PCL.Core.Settings;
 
@@ -8,7 +8,15 @@ namespace PCL.Core.Settings;
 public sealed class IniFile {
 
     private readonly string _baseDirectory;
-    private readonly object _gate = new();
+
+    // 锁必须按「文件绝对路径」共享：同一个 Setup.ini 可能有多个 IniFile 实例
+    // （SettingsService 的单例、InstanceManagementService 每次 new），
+    // 实例级锁挡不住它们，读-改-全量写会互相覆盖导致丢失更新。
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> PathGates =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private object GateFor(string fileName) =>
+        PathGates.GetOrAdd(Path.GetFullPath(ResolvePath(fileName)), _ => new object());
 
     public IniFile(string baseDirectory) {
         _baseDirectory = baseDirectory;
@@ -22,20 +30,20 @@ public sealed class IniFile {
     }
 
     public string? Read(string fileName, string key, string? defaultValue = null) {
-        lock (_gate) {
+        lock (GateFor(fileName)) {
             var values = ReadAll(fileName);
             return values.TryGetValue(key, out var value) ? value : defaultValue;
         }
     }
 
     public bool HasKey(string fileName, string key) {
-        lock (_gate) {
+        lock (GateFor(fileName)) {
             return ReadAll(fileName).ContainsKey(key);
         }
     }
 
     public void Write(string fileName, string key, string? value) {
-        lock (_gate) {
+        lock (GateFor(fileName)) {
             var values = ReadAll(fileName);
             if (value is null) {
                 if (!values.Remove(key)) return;

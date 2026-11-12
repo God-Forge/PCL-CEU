@@ -116,9 +116,15 @@ public sealed class WorldBackupService {
         return result.OrderByDescending(item => item.CreatedUtc).ToList();
     }
 
-    public void Prune(string backupRoot, string instanceName, int keep = 10) {
+    /// <summary>
+    /// 裁剪旧备份，只保留最近 <paramref name="keep"/> 份。
+    /// <paramref name="kind"/> 给定时只处理该类备份——存档备份的「保留 10 份」
+    /// 不应把世界备份与恢复前的安全备份一起裁掉。
+    /// </summary>
+    public void Prune(string backupRoot, string instanceName, int keep = 10, WorldBackupKind? kind = null) {
         if (keep < 1) return;
-        var backups = ListBackups(backupRoot, instanceName);
+        IEnumerable<WorldBackupInfo> backups = ListBackups(backupRoot, instanceName);
+        if (kind is not null) backups = backups.Where(backup => backup.Kind == kind.Value);
         foreach (var backup in backups.Skip(keep)) TryDelete(backup.Path);
     }
 

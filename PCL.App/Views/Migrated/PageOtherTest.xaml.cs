@@ -288,8 +288,10 @@ public partial class PageOtherTest : PCL.App.Controls.MyPageRight {
             NotificationService.Warning("当前实例没有 saves 文件夹。");
             return;
         }
-        var backup = new WorldBackupService().CreateBackup(saves, BackupRoot, InstanceName, "saves", WorldBackupKind.Saves);
-        new WorldBackupService().Prune(BackupRoot, InstanceName, 10);
+        var service = new WorldBackupService();
+        var backup = service.CreateBackup(saves, BackupRoot, InstanceName, "saves", WorldBackupKind.Saves);
+        // 只裁剪存档备份，别把世界备份与恢复前安全备份一起删掉
+        service.Prune(BackupRoot, InstanceName, 10, WorldBackupKind.Saves);
         NotificationService.Info("存档备份已创建：" + backup.Path);
     }
 

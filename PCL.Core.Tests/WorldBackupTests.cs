@@ -13,6 +13,36 @@ public class WorldBackupTests {
     }
 
     [Test]
+    public async Task 裁剪只影响指定类型的备份() {
+        var root = CreateRoot();
+        var world = Path.Combine(root, "world");
+        var backupRoot = Path.Combine(root, "backups");
+        Directory.CreateDirectory(world);
+        File.WriteAllText(Path.Combine(world, "level.dat"), "data", Encoding.UTF8);
+
+        try {
+            var service = new WorldBackupService();
+            // 造 3 份世界备份 + 1 份存档备份
+            service.CreateBackup(world, backupRoot, "instance", "world", WorldBackupKind.World);
+            Thread.Sleep(5);
+            service.CreateBackup(world, backupRoot, "instance", "world", WorldBackupKind.World);
+            Thread.Sleep(5);
+            service.CreateBackup(world, backupRoot, "instance", "world", WorldBackupKind.World);
+            Thread.Sleep(5);
+            service.CreateBackup(world, backupRoot, "instance", "saves", WorldBackupKind.Saves);
+
+            // 对存档类型保留 1 份：世界备份必须一份都不能少
+            service.Prune(backupRoot, "instance", 1, WorldBackupKind.Saves);
+
+            var all = service.ListBackups(backupRoot, "instance");
+            await Assert.That(all.Count(item => item.Kind == WorldBackupKind.World)).IsEqualTo(3);
+            await Assert.That(all.Count(item => item.Kind == WorldBackupKind.Saves)).IsEqualTo(1);
+        } finally {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Test]
     public async Task 恢复成功后不残留临时目录() {
         var root = CreateRoot();
         var world = Path.Combine(root, "world");

@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using PCL.Core.Modpack;
 using PCL.Core.Net;
 
@@ -14,7 +14,7 @@ public class ModpackInstallTests {
       "name": "测试整合包",
       "dependencies": { "minecraft": "1.20.1", "fabric-loader": "0.15.0" },
       "files": [
-        {"path": "mods/sodium.jar", "hashes": {"sha1": "abc"}, "downloads": ["https://cdn.example/sodium.jar"], "fileSize": 2048},
+        {"path": "mods/sodium.jar", "hashes": {"sha1": "5c6d35f359f70ec0bacfe0aa98665b02e0e605df"}, "downloads": ["https://cdn.example/sodium.jar"], "fileSize": 2048},
         {"path": "config/bad.json", "hashes": {}, "downloads": [], "fileSize": 0}
       ]
     }
@@ -33,6 +33,9 @@ public class ModpackInstallTests {
     """;
 
     private sealed class FakeDownload(bool success) : IDownloadService {
+        /// <summary>写入的内容；清单里的 sha1 必须与它一致。</summary>
+        public const string Content = "mod-content";
+
         public List<DownloadRequest> Requests { get; } = [];
 
         public Task<DownloadResult> DownloadAsync(
@@ -40,6 +43,12 @@ public class ModpackInstallTests {
             IProgress<DownloadProgress>? progress = null,
             CancellationToken cancellationToken = default) {
             Requests.Add(request);
+            if (success) {
+                // 真实下载服务会把文件写到 TargetPath，这里必须同样处理，
+                // 否则 SHA-1 校验会因文件不存在而判失败
+                Directory.CreateDirectory(Path.GetDirectoryName(request.TargetPath)!);
+                File.WriteAllText(request.TargetPath, Content);
+            }
             return Task.FromResult(new DownloadResult { Success = success, Path = request.TargetPath, SourceUrl = request.Url });
         }
     }

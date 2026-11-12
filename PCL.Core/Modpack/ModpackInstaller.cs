@@ -65,12 +65,24 @@ public sealed class ModpackInstaller {
                 Url = file.Url,
                 TargetPath = target,
                 Overwrite = true,
-                MaxRetries = 2
+                MaxRetries = 2,
+                // 清单声明了大小就一并校验，避免镜像返回的截断文件被当成成功
+                MinSize = file.Size > 0 ? file.Size : null
             };
             try {
                 var result = await _download.DownloadAsync(request, progress, cancellationToken).ConfigureAwait(false);
-                if (result.Success) downloaded++;
-                else failed++;
+                if (!result.Success) {
+                    failed++;
+                    continue;
+                }
+                // 清单里带的是 SHA-1，DownloadRequest 只支持 SHA-256，因此在本类里补校验
+                if (!string.IsNullOrWhiteSpace(file.Sha1) && !VerifySha1(target, file.Sha1)) {
+                    failed++;
+                    Logger.Warn("整合包文件校验失败（SHA-1 不符）：" + file.Path);
+                    try { if (File.Exists(target)) File.Delete(target); } catch { /* 忽略 */ }
+                    continue;
+                }
+                downloaded++;
             } catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException) {
                 failed++;
                 Logger.Warn(ex, "整合包文件下载失败：" + file.Path);
@@ -100,6 +112,21 @@ public sealed class ModpackInstaller {
             Overrides = overrides,
             Message = message
         };
+    }
+
+    /// <summary>校验文件的 SHA-1；读取或计算失败按不通过处理。</summary>
+    private static bool VerifySha1(string path, string expected) {
+        try {
+            if (!File.Exists(path)) return false;
+            using var stream = File.OpenRead(path);
+            using var sha1 = System.Security.Cryptography.SHA1.Create();
+            var hash = sha1.ComputeHash(stream);
+            var actual = Convert.ToHexString(hash);
+            return string.Equals(actual, expected.Trim(), StringComparison.OrdinalIgnoreCase);
+        } catch (Exception ex) when (ex is not OutOfMemoryException) {
+            Logger.Warn(ex, "计算整合包文件哈希失败：" + path);
+            return false;
+        }
     }
 
 }

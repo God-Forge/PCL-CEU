@@ -55,15 +55,23 @@ public static class LaunchService {
         Logger.Info("[MC] classpath：" + plan.Classpath);
         var process = Process.Start(startInfo) ?? throw new InvalidOperationException("无法启动 Java 进程。");
         LaunchLogService.WriteLine($"[启动] 已创建游戏进程，PID {process.Id}");
-        var watcher = new GameProcessWatcher(process, watcherOptions ?? BuildWatcherOptions(json, windowTitle));
-        var session = new LaunchSession(process, watcher);
-        process.Exited += (_, _) => {
-            var message = $"[MC] 进程退出，退出码 {process.ExitCode}";
-            LaunchLogService.WriteLine(message);
-            Logger.Warn(message);
-        };
-        watcher.Start();
-        return session;
+        // 进程已经起来了：后续任一步骤失败都必须先杀掉它，
+        // 否则界面上显示「启动失败」，实际游戏仍在后台运行，且引用已丢失
+        try {
+            var watcher = new GameProcessWatcher(process, watcherOptions ?? BuildWatcherOptions(json, windowTitle));
+            var session = new LaunchSession(process, watcher);
+            process.Exited += (_, _) => {
+                var message = $"[MC] 进程退出，退出码 {process.ExitCode}";
+                LaunchLogService.WriteLine(message);
+                Logger.Warn(message);
+            };
+            watcher.Start();
+            return session;
+        } catch (Exception ex) when (ex is not OutOfMemoryException) {
+            Logger.Error(ex, "启动游戏进程后初始化监视器失败，正在结束该进程");
+            ProcessCleanup.KillAndDispose(process);
+            throw;
+        }
     }
 
     /// <summary>

@@ -1,4 +1,4 @@
-using PCL.Core.Net;
+﻿using PCL.Core.Net;
 
 namespace PCL.Core.Modpack;
 
@@ -43,8 +43,10 @@ public sealed class ModpackImportService {
         }
         var target = ModpackInstallPlanner.ResolveTargetFolder(versionsFolder, zipPath, instanceName);
         try {
+            // 第三个参数是进度回调，取消令牌必须按命名参数传入，
+            // 否则会被传进 progress 位置而被静默丢弃
             var result = await new ModpackInstaller(_download)
-                .InstallAsync(zipPath, target)
+                .InstallAsync(zipPath, target, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
             return new ModpackImportResult {
                 Success = result.Success,

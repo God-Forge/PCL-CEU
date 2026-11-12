@@ -47,7 +47,8 @@ public partial class PageOtherTest : PCL.App.Controls.MyPageRight {
         }
     }
 
-    private static string MinecraftPath => AppServices.SelectedMinecraftFolder?.Path ?? AppServices.Paths.Minecraft;
+    private static string MinecraftPath => PCL.Core.Minecraft.MinecraftFolderPaths.Resolve(
+        AppServices.SelectedMinecraftFolder?.Path, AppServices.Paths.Minecraft);
 
     private static string InstanceName {
         get {
@@ -679,7 +680,7 @@ public partial class PageOtherTest : PCL.App.Controls.MyPageRight {
                 ? "[加载器] 未找到可用 Java，仅能安装 Fabric"
                 : $"[加载器] 使用 Java：{java.JavaHome}（{java.Version}）");
             var result = await new PCL.Core.Minecraft.LoaderInstallOrchestrator()
-                .InstallAsync(target, AppServices.Paths.Minecraft, java?.JavaExe);
+                .InstallAsync(target, MinecraftPath, java?.JavaExe);
             if (result.Installed.Count > 0) {
                 Logger.Info("[加载器] " + string.Join("；", result.Installed));
                 NotificationService.Info("已自动安装：" + string.Join("、", result.Installed), "安装加载器");
@@ -724,7 +725,10 @@ public partial class PageOtherTest : PCL.App.Controls.MyPageRight {
         var zip = files[0];
         var name = System.IO.Path.GetFileNameWithoutExtension(zip);
         // 先预检：告诉用户会装什么、会不会覆盖已有实例
-        var preview = PCL.Core.Modpack.ModpackPreviewService.Preview(zip, AppServices.Paths.Versions, name);
+        // 用当前选中的 Minecraft 文件夹，而不是默认 .minecraft：
+        // 否则装在用户没在看的目录里，装完界面上看不到实例
+        var versionsFolder = PCL.Core.Minecraft.MinecraftFolderPaths.VersionsOf(MinecraftPath);
+        var preview = PCL.Core.Modpack.ModpackPreviewService.Preview(zip, versionsFolder, name);
         if (!preview.Valid) {
             NotificationService.Error(preview.Error ?? "整合包无效。", "导入整合包失败");
             return;
@@ -741,7 +745,7 @@ public partial class PageOtherTest : PCL.App.Controls.MyPageRight {
         }        NotificationService.Info($"正在导入《{name}》，完成后会提示结果。", "导入整合包");
         try {
             var result = await new PCL.Core.Modpack.ModpackImportService()
-                .ImportAsync(zip, AppServices.Paths.Versions, name);
+                .ImportAsync(zip, versionsFolder, name);
             if (result.Success) {
                 Logger.Info($"[整合包] 已导入到 {result.TargetFolder}，下载 {result.Downloaded} 个文件");
                 NotificationService.Info(

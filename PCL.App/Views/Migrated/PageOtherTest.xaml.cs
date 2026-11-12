@@ -1154,8 +1154,10 @@ public partial class PageOtherTest : PCL.App.Controls.MyPageRight {
             list.MouseDoubleClick += (_, _) => {
                 if (list.SelectedItem is string) dialog.DialogResult = true;
             };
-            dialog.ShowDialog();
-            return list.SelectedItem as string;
+            // 只有确认才返回选中项：用户单击高亮后点关闭或按 Esc 时，
+            // ShowDialog 返回 false/null，此时不能把它当成选择结果
+            var confirmed = dialog.ShowDialog();
+            return PCL.Core.Ui.DialogSelection.Resolve(confirmed, list.SelectedItem as string);
         }
         return null;
     }

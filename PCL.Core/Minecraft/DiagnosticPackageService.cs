@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
@@ -20,6 +20,14 @@ public sealed class DiagnosticPackageResult {
 public static class DiagnosticPackageService {
 
     public static DiagnosticPackageResult Create(string instanceFolder, string mcFolder, string outputPath) {
+        // 前置校验：下面会直接在实例目录上枚举文件，目录不存在时抛的是底层
+        // DirectoryNotFoundException，调用方只能看到一个语焉不详的 IO 错误
+        if (string.IsNullOrWhiteSpace(instanceFolder)) {
+            throw new ArgumentException("实例目录不能为空", nameof(instanceFolder));
+        }
+        if (!Directory.Exists(instanceFolder)) {
+            throw new DirectoryNotFoundException("实例目录不存在：" + instanceFolder);
+        }
         var temp = Path.Combine(Path.GetTempPath(), "pcl-diag-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
         try {

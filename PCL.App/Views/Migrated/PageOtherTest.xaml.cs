@@ -696,7 +696,28 @@ public partial class PageOtherTest : PCL.App.Controls.MyPageRight {
     }
 
     /// <summary>从本地 zip 导入整合包到当前版本目录。</summary>
+    private readonly PCL.Core.Ui.ReentrancyGuard _importGuard = new();
+
     private async void ImportModpack() {
+        // 防重入：连续点击会把同一个整合包并发导入两次
+        if (!_importGuard.TryEnter()) {
+            NotificationService.Warning("已有导入任务在进行中，请稍候。", "导入整合包");
+            return;
+        }
+        try {
+            await ImportModpackCoreAsync();
+        } catch (Exception ex) when (ex is not OutOfMemoryException) {
+            // async void 的异常必须在这里兜住，否则只会被全局处理器转成「发生未处理的错误」，
+            // 用户拿不到「导入失败」的明确提示
+            Logger.Error(ex, "导入整合包失败");
+            NotificationService.Error("导入失败：" + ex.Message, "导入整合包失败");
+        } finally {
+            _importGuard.Exit();
+        }
+    }
+
+    /// <summary>实际的导入流程；异常由 ImportModpack 统一兜底。</summary>
+    private async Task ImportModpackCoreAsync() {
         var files = MeloongCore.Wpf.Dialogs.SelectFile("选择整合包", false, AppServices.Paths.Pcl,
             "整合包|*.zip|所有文件|*.*");
         if (files.Count == 0) return;

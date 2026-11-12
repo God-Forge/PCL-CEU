@@ -16,7 +16,7 @@ public sealed class VanillaInstallService : IDisposable {
 
     public VanillaInstallService(IStringFetcher? fetcher = null, IDownloadService? single = null, IDownloadService? parallel = null) {
         _ownsFetcher = fetcher is null;
-        _fetcher = fetcher ?? new HttpStringFetcher();
+        _fetcher = fetcher ?? SharedStringFetcher.Instance;
         _loader = new NetLoader(single, parallel);
     }
 

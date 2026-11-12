@@ -12,7 +12,7 @@ public sealed class ForgelikeInstallService {
     private readonly IDownloadService? _parallel;
 
     public ForgelikeInstallService(IStringFetcher? fetcher = null, IDownloadService? single = null, IDownloadService? parallel = null) {
-        _fetcher = fetcher ?? new HttpStringFetcher();
+        _fetcher = fetcher ?? SharedStringFetcher.Instance;
         _single = single;
         _parallel = parallel;
     }

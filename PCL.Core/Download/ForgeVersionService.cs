@@ -11,7 +11,7 @@ public sealed class ForgeVersionService {
     private readonly IStringFetcher _fetcher;
 
     public ForgeVersionService(IStringFetcher? fetcher = null) {
-        _fetcher = fetcher ?? new HttpStringFetcher();
+        _fetcher = fetcher ?? SharedStringFetcher.Instance;
     }
 
     public async Task<IReadOnlyList<ForgeVersionInfo>> GetVersionsAsync(

@@ -1,4 +1,4 @@
-using Newtonsoft.Json.Linq;
+﻿using Newtonsoft.Json.Linq;
 using PCL.Core.Net;
 
 namespace PCL.Core.Resources;
@@ -15,7 +15,7 @@ public sealed class CurseForgeResourceService : IResourceSearchProvider {
 
     public CurseForgeResourceService(string? apiKey, IStringFetcher? fetcher = null) {
         _apiKey = apiKey ?? "";
-        _fetcher = fetcher ?? new HttpStringFetcher();
+        _fetcher = fetcher ?? SharedStringFetcher.Instance;
     }
 
     public ResourceSource Source => ResourceSource.CurseForge;

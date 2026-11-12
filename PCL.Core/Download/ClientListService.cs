@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using Newtonsoft.Json.Linq;
 using PCL.Core.Net;
 
@@ -21,7 +21,7 @@ public sealed class ClientListService {
     private readonly IStringFetcher _fetcher;
 
     public ClientListService(IStringFetcher? fetcher = null) {
-        _fetcher = fetcher ?? new HttpStringFetcher();
+        _fetcher = fetcher ?? SharedStringFetcher.Instance;
     }
 
     public async Task<ClientListResultInfo> GetAsync(

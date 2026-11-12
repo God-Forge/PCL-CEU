@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Text;
 using Newtonsoft.Json.Linq;
 using PCL.Core.Net;
@@ -60,7 +60,7 @@ public static class ForgelikeInstallPlanner {
             Exception? lastError = null;
             foreach (var url in urls) {
                 try {
-                    vanillaText = await (fetcher ?? new HttpStringFetcher())
+                    vanillaText = await (fetcher ?? SharedStringFetcher.Instance)
                         .GetStringAsync(url, cancellationToken).ConfigureAwait(false);
                     break;
                 } catch (Exception ex) when (ex is not OperationCanceledException) {

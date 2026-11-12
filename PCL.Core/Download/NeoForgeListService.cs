@@ -1,4 +1,4 @@
-using PCL.Core.Net;
+﻿using PCL.Core.Net;
 
 namespace PCL.Core.Download;
 
@@ -18,7 +18,7 @@ public sealed class NeoForgeListService {
     private readonly IStringFetcher _fetcher;
 
     public NeoForgeListService(IStringFetcher? fetcher = null) {
-        _fetcher = fetcher ?? new HttpStringFetcher();
+        _fetcher = fetcher ?? SharedStringFetcher.Instance;
     }
 
     public async Task<NeoForgeListResultInfo> GetAsync(

@@ -1,4 +1,4 @@
-using Newtonsoft.Json.Linq;
+﻿using Newtonsoft.Json.Linq;
 using PCL.Core.Net;
 
 namespace PCL.Core.Resources;
@@ -13,7 +13,7 @@ public sealed class ModrinthResourceService : IResourceSearchProvider, IResource
     private readonly IStringFetcher _fetcher;
 
     public ModrinthResourceService(IStringFetcher? fetcher = null) {
-        _fetcher = fetcher ?? new HttpStringFetcher();
+        _fetcher = fetcher ?? SharedStringFetcher.Instance;
     }
 
     public ResourceSource Source => ResourceSource.Modrinth;

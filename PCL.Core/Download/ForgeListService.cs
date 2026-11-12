@@ -1,4 +1,4 @@
-using Newtonsoft.Json.Linq;
+﻿using Newtonsoft.Json.Linq;
 using PCL.Core.Net;
 
 namespace PCL.Core.Download;
@@ -19,7 +19,7 @@ public sealed class ForgeListService {
     private readonly IStringFetcher _fetcher;
 
     public ForgeListService(IStringFetcher? fetcher = null) {
-        _fetcher = fetcher ?? new HttpStringFetcher();
+        _fetcher = fetcher ?? SharedStringFetcher.Instance;
     }
 
     public async Task<ForgeListResultInfo> GetAsync(

@@ -1,4 +1,4 @@
-using System.Net.Http;
+﻿using System.Net.Http;
 using System.Text;
 using Newtonsoft.Json.Linq;
 
@@ -36,8 +36,7 @@ public sealed class YggdrasilLoginService {
             ["requestUser"] = true
         };
         var json = await PostJsonAsync(baseUrl.TrimEnd('/') + "/authenticate", body, cancellationToken).ConfigureAwait(false);
-        var profile = json["selectedProfile"] ?? json["availableProfiles"]?[0]
-                      ?? throw new InvalidOperationException("登录成功，但账号没有可用角色。");
+        var profile = YggdrasilProfileSelector.Select(json, "登录成功，但账号没有可用角色（新账号可能需要在官网创建角色）。");
         return new YggdrasilLoginResult {
             Name = profile["name"]?.ToString() ?? "",
             Uuid = profile["id"]?.ToString() ?? "",
@@ -69,7 +68,7 @@ public sealed class YggdrasilLoginService {
             ["requestUser"] = true
         };
         var json = await PostJsonAsync(baseUrl.TrimEnd('/') + "/refresh", body, cancellationToken).ConfigureAwait(false);
-        var profile = json["selectedProfile"] ?? throw new InvalidOperationException("刷新登录未返回角色。");
+        var profile = YggdrasilProfileSelector.Select(json, "刷新登录未返回角色。");
         return new YggdrasilLoginResult {
             Name = profile["name"]?.ToString() ?? name,
             Uuid = profile["id"]?.ToString() ?? uuid,

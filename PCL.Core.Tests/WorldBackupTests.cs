@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Text;
 using PCL.Core.Worlds;
 
@@ -10,6 +10,33 @@ public class WorldBackupTests {
         var path = Path.Combine(Path.GetTempPath(), "pcl-world-backup-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(path);
         return path;
+    }
+
+    [Test]
+    public async Task 恢复成功后不残留临时目录() {
+        var root = CreateRoot();
+        var world = Path.Combine(root, "world");
+        var backupRoot = Path.Combine(root, "backups");
+        var target = Path.Combine(root, "restored");
+        Directory.CreateDirectory(world);
+        File.WriteAllText(Path.Combine(world, "level.dat"), "old", Encoding.UTF8);
+
+        try {
+            var service = new WorldBackupService();
+            var backup = service.CreateBackup(world, backupRoot, "instance", "world");
+            Directory.CreateDirectory(target);
+            File.WriteAllText(Path.Combine(target, "level.dat"), "current", Encoding.UTF8);
+
+            service.Restore(backup.Path, target, backupRoot, "instance");
+
+            // 恢复后目标目录是新内容
+            await Assert.That(File.Exists(Path.Combine(target, "level.dat"))).IsTrue();
+            // 关键断言：父目录里不能残留 .pcl-restore-* 临时或旧目录
+            var residues = Directory.GetDirectories(root, ".pcl-restore-*");
+            await Assert.That(residues.Length).IsEqualTo(0);
+        } finally {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
     }
 
     [Test]

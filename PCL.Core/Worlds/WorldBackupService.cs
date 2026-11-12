@@ -145,7 +145,11 @@ public sealed class WorldBackupService {
 
             if (Directory.Exists(targetFolder)) Directory.Move(targetFolder, old);
             Directory.Move(temp, targetFolder);
-            TryDeleteDirectory(old);
+            // 旧目录可能因文件被占用而删不掉：不能静默丢弃，
+            // 否则 .pcl-restore-old-* 会永久堆积占满磁盘
+            if (!TryDeleteDirectory(old)) {
+                Logger.Warn("旧世界目录删除失败，残留于：" + old + "（可手动删除）");
+            }
             return safety ?? new WorldBackupInfo {
                 Path = backupPath,
                 InstanceName = instanceName,
@@ -250,8 +254,15 @@ public sealed class WorldBackupService {
         try { if (File.Exists(path)) File.Delete(path); } catch { }
     }
 
-    private static void TryDeleteDirectory(string path) {
-        try { if (Directory.Exists(path)) Directory.Delete(path, true); } catch { }
+    private static bool TryDeleteDirectory(string path) {
+        try {
+            if (!Directory.Exists(path)) return true;
+            Directory.Delete(path, true);
+            return true;
+        } catch (Exception ex) when (ex is not OutOfMemoryException) {
+            Logger.Warn(ex, "删除临时目录失败，已保留：" + path);
+            return false;
+        }
     }
 
 }

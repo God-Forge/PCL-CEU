@@ -1,4 +1,4 @@
-using Newtonsoft.Json.Linq;
+﻿using Newtonsoft.Json.Linq;
 
 namespace PCL.Core.Minecraft;
 
@@ -11,9 +11,9 @@ public static class CrashFixUndoStore {
     private const string FileName = "CrashFixUndo.json";
 
     /// <summary>保存撤销信息（覆盖旧的记录）。</summary>
-    public static string Save(string instancePath, string previousValue, string pclRoot) {
-        var path = ResolvePath(pclRoot);
+    public static string Save(string instancePath, string previousValue, string pclDirectory) {
         try {
+            var path = ResolvePath(pclDirectory);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var json = new JObject {
                 ["instance"] = instancePath,
@@ -29,10 +29,10 @@ public static class CrashFixUndoStore {
     }
 
     /// <summary>读取撤销信息；没有记录时返回 <c>null</c>。</summary>
-    public static (string InstancePath, string PreviousValue)? Load(string pclRoot) {
-        var path = ResolvePath(pclRoot);
-        if (!File.Exists(path)) return null;
+    public static (string InstancePath, string PreviousValue)? Load(string pclDirectory) {
         try {
+            var path = ResolvePath(pclDirectory);
+            if (!File.Exists(path)) return null;
             var json = JObject.Parse(File.ReadAllText(path));
             var instance = json["instance"]?.ToString() ?? "";
             if (string.IsNullOrWhiteSpace(instance)) return null;
@@ -44,15 +44,22 @@ public static class CrashFixUndoStore {
     }
 
     /// <summary>清除撤销记录。</summary>
-    public static void Clear(string pclRoot) {
+    public static void Clear(string pclDirectory) {
         try {
-            var path = ResolvePath(pclRoot);
+            var path = ResolvePath(pclDirectory);
             if (File.Exists(path)) File.Delete(path);
         } catch (Exception ex) when (ex is not OutOfMemoryException) {
             Logger.Warn(ex, "清除修复撤销信息失败");
         }
     }
 
-    private static string ResolvePath(string pclRoot) => Path.Combine(pclRoot, "PCL", FileName);
+    /// <summary>
+    /// 计算记录文件路径。参数是 PCL 目录本身（即 PclPathService.Pcl），
+    /// 它已经包含 PCL 这一层，不能再拼一次。
+    /// </summary>
+    private static string ResolvePath(string pclDirectory) {
+        if (string.IsNullOrWhiteSpace(pclDirectory)) throw new ArgumentException("PCL 目录不能为空", nameof(pclDirectory));
+        return Path.Combine(pclDirectory, FileName);
+    }
 
 }

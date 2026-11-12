@@ -68,10 +68,12 @@ public static class ResourceDependencyResolver {
             var (version, depth) = queue.Dequeue();
             foreach (var dependencyId in version.Dependencies) {
                 if (string.IsNullOrWhiteSpace(dependencyId)) continue;
-                if (!visited.Add(dependencyId)) {
+                if (visited.Contains(dependencyId)) {
                     skipped.Add(dependencyId);
                     continue;
                 }
+                // 深度检查必须在标记 visited 之前：否则超深的依赖会被永久标记，
+                // 之后即使经由更短的路径再次遇到也无法解析
                 if (depth + 1 > maxDepth) {
                     skipped.Add(dependencyId);
                     continue;
@@ -93,6 +95,8 @@ public static class ResourceDependencyResolver {
                     unresolved.Add(dependencyId);
                     continue;
                 }
+                // 只有真正解析成功才占用 visited，失败时让其它父资源仍可尝试
+                visited.Add(dependencyId);
                 files.Add(latest);
                 edges.Add(new DependencyEdge(version.Id ?? version.FileName, latest.Id ?? latest.FileName));
                 queue.Enqueue((latest, depth + 1));

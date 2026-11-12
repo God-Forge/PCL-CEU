@@ -502,7 +502,8 @@ public partial class PageDownloadInstall : PCL.App.Controls.MyPageRight {
             } else if (selectedLoader is { Loader: "Forge" or "NeoForge" }) {
                 installedFolder = await InstallForgelikeAsync(minecraftFolder, minecraftVersion, selectedLoader, progress);
             } else {
-                installedFolder = await new VanillaInstallService().InstallAsync(minecraftFolder, minecraftVersion, progress);
+                using var vanilla = new VanillaInstallService();
+                installedFolder = await vanilla.InstallAsync(minecraftFolder, minecraftVersion, progress);
             }
             if (!string.Equals(System.IO.Path.GetFileName(installedFolder), name, StringComparison.OrdinalIgnoreCase)) {
                 try {

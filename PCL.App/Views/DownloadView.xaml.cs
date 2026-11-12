@@ -26,7 +26,8 @@ public partial class DownloadView : System.Windows.Controls.UserControl {
                 Progress.Value = value.FilesTotal > 0 ? value.FilesCompleted * 100d / value.FilesTotal : 0;
                 if (value.FilesCompleted == value.FilesTotal && value.FilesTotal > 0) AppendLog("文件下载完成。");
             });
-            var folder = await new VanillaInstallService().InstallAsync(AppServices.SelectedMinecraftFolder.Path, version, progress);
+            using var vanilla = new VanillaInstallService();
+            var folder = await vanilla.InstallAsync(AppServices.SelectedMinecraftFolder.Path, version, progress);
             AppendLog("安装完成：" + folder);
             Progress.Value = 100;
         } catch (Exception ex) {

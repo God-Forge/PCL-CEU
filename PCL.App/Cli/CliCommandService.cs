@@ -193,11 +193,13 @@ public static class CliCommandService {
                 return 0;
             case "--page-smoke":
                 return PageSmokeService.Run();
-            case "--install":
+            case "--install": {
                 if (args.Length < 2) return MissingArgument("--install <版本>");
-                var folder = new VanillaInstallService().InstallAsync(paths.Minecraft, args[1]).GetAwaiter().GetResult();
+                using var vanilla = new VanillaInstallService();
+                var folder = vanilla.InstallAsync(paths.Minecraft, args[1]).GetAwaiter().GetResult();
                 Console.WriteLine("安装完成：" + folder);
                 return 0;
+            }
             case "--modpack-import":
                 if (args.Length < 2) return MissingArgument("--modpack-import <整合包.zip> [实例名]");
                 var zipPath = Path.GetFullPath(args[1]);

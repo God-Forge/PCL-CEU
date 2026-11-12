@@ -1,4 +1,4 @@
-namespace PCL.Core.Net;
+﻿namespace PCL.Core.Net;
 
 public enum NetFileState {
     Waiting,
@@ -47,14 +47,27 @@ public sealed class NetLoaderResult {
 /// <summary>
 /// 多文件任务引擎：并发下载、逐文件多源/续传/校验、聚合进度。
 /// </summary>
-public sealed class NetLoader {
+public sealed class NetLoader : IDisposable {
 
     private readonly IDownloadService _single;
     private readonly IDownloadService _parallel;
+    private readonly bool _ownsSingle;
+    private readonly bool _ownsParallel;
+    private bool _disposed;
 
     public NetLoader(IDownloadService? single = null, IDownloadService? parallel = null) {
+        // 只释放自己创建的实例；调用方传入的由调用方负责
+        _ownsSingle = single is null;
+        _ownsParallel = parallel is null;
         _single = single ?? new HttpDownloadService();
         _parallel = parallel ?? new ParallelDownloadService();
+    }
+
+    public void Dispose() {
+        if (_disposed) return;
+        _disposed = true;
+        if (_ownsSingle) (_single as IDisposable)?.Dispose();
+        if (_ownsParallel) (_parallel as IDisposable)?.Dispose();
     }
 
     public async Task<NetLoaderResult> DownloadAsync(

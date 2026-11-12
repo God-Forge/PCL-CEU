@@ -1,4 +1,4 @@
-using Newtonsoft.Json.Linq;
+﻿using Newtonsoft.Json.Linq;
 using PCL.Core.Download;
 using PCL.Core.Net;
 
@@ -7,14 +7,25 @@ namespace PCL.Core.Minecraft;
 /// <summary>
 /// 原版安装：获取版本 JSON、资源索引，下载并写入版本文件夹。
 /// </summary>
-public sealed class VanillaInstallService {
+public sealed class VanillaInstallService : IDisposable {
 
     private readonly IStringFetcher _fetcher;
     private readonly NetLoader _loader;
+    private readonly bool _ownsFetcher;
+    private bool _disposed;
 
     public VanillaInstallService(IStringFetcher? fetcher = null, IDownloadService? single = null, IDownloadService? parallel = null) {
+        _ownsFetcher = fetcher is null;
         _fetcher = fetcher ?? new HttpStringFetcher();
         _loader = new NetLoader(single, parallel);
+    }
+
+    /// <summary>释放自己创建的 HttpClient；外部传入的由调用方负责。</summary>
+    public void Dispose() {
+        if (_disposed) return;
+        _disposed = true;
+        _loader.Dispose();
+        if (_ownsFetcher) (_fetcher as IDisposable)?.Dispose();
     }
 
     public async Task<string> InstallAsync(

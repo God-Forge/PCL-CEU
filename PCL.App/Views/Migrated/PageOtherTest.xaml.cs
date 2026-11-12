@@ -364,7 +364,8 @@ public partial class PageOtherTest : PCL.App.Controls.MyPageRight {
 
     private async Task RepairInstanceAsync() {
         try {
-            var result = await new VanillaInstallService().RepairAsync(MinecraftPath, InstancePath, InstanceName);
+            using var vanilla = new VanillaInstallService();
+            var result = await vanilla.RepairAsync(MinecraftPath, InstancePath, InstanceName);
             NotificationService.Info(result);
         } catch (Exception ex) {
             NotificationService.Error("修复基础文件失败：" + ex.Message);
@@ -440,7 +441,8 @@ public partial class PageOtherTest : PCL.App.Controls.MyPageRight {
                 "一键修复", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (confirm != MessageBoxResult.Yes) return;
 
-            var result = await new VanillaInstallService().RepairAsync(MinecraftPath, InstancePath, InstanceName);
+            using var vanilla = new VanillaInstallService();
+            var result = await vanilla.RepairAsync(MinecraftPath, InstancePath, InstanceName);
             NotificationService.Info(result);
             var after = InstanceHealthService.Evaluate(InstancePath, MinecraftPath);
             InstanceHealthHistoryService.Append(HealthHistoryPath, after);

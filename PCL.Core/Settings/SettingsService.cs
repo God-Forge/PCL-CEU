@@ -18,7 +18,9 @@ public sealed class SettingDefinition {
     public bool Encrypted { get; init; }
     public Type Type { get; init; } = typeof(string);
     public Action<object?>? OnChanged { get; init; }
-    internal Dictionary<string, object?> Cache { get; } = new(StringComparer.OrdinalIgnoreCase);
+    // 后台线程（例如账号令牌刷新）与 UI 线程会并发读写，必须用线程安全容器
+    internal System.Collections.Concurrent.ConcurrentDictionary<string, object?> Cache
+        { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public object? GetCache(string instanceKey) {
         return Cache.TryGetValue(instanceKey, out var value) ? value : null;
@@ -43,6 +45,8 @@ public sealed class SettingsService {
     };
 
     private readonly Dictionary<string, SettingDefinition> _definitions = new(StringComparer.OrdinalIgnoreCase);
+    // 保护 _definitions 的增删与读取：设置页可能随时 Register，而后台线程会 Get
+    private readonly object _definitionsGate = new();
     private readonly IniFile _ini;
     private readonly string _identify;
 
@@ -52,7 +56,9 @@ public sealed class SettingsService {
     }
 
     public void Register(SettingDefinition definition) {
-        _definitions[definition.Key] = definition;
+        lock (_definitionsGate) {
+            _definitions[definition.Key] = definition;
+        }
     }
 
     public void Register(string key, object? defaultValue, SettingSource source = SettingSource.Normal,
@@ -148,11 +154,15 @@ public sealed class SettingsService {
     public void InvalidateInstanceCache(string? instancePath) {
         if (string.IsNullOrWhiteSpace(instancePath)) return;
         var normalized = NormalizeInstancePath(instancePath);
-        foreach (var definition in _definitions.Values) {
+        List<SettingDefinition> definitions;
+        lock (_definitionsGate) {
+            definitions = _definitions.Values.ToList();
+        }
+        foreach (var definition in definitions) {
             var staleKeys = definition.Cache.Keys
                 .Where(cached => string.Equals(NormalizeInstancePath(cached), normalized, StringComparison.OrdinalIgnoreCase))
                 .ToList();
-            foreach (var stale in staleKeys) definition.Cache.Remove(stale);
+            foreach (var stale in staleKeys) definition.Cache.TryRemove(stale, out _);
         }
     }
 
@@ -162,9 +172,11 @@ public sealed class SettingsService {
     /// </summary>
     public IReadOnlyList<string> FindKeysNotInstanceScoped(IEnumerable<string> expectedInstanceKeys) {
         var result = new List<string>();
-        foreach (var key in expectedInstanceKeys) {
-            var definition = _definitions.GetValueOrDefault(key);
-            if (definition is null || definition.Source != SettingSource.Instance) result.Add(key);
+        lock (_definitionsGate) {
+            foreach (var key in expectedInstanceKeys) {
+                var definition = _definitions.GetValueOrDefault(key);
+                if (definition is null || definition.Source != SettingSource.Instance) result.Add(key);
+            }
         }
         return result;
     }
@@ -173,9 +185,11 @@ public sealed class SettingsService {
         path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
     private SettingDefinition GetDefinition(string key) {
-        return _definitions.TryGetValue(key, out var definition)
-            ? definition
-            : throw new KeyNotFoundException("未找到设置项：" + key);
+        lock (_definitionsGate) {
+            return _definitions.TryGetValue(key, out var definition)
+                ? definition
+                : throw new KeyNotFoundException("未找到设置项：" + key);
+        }
     }
 
     private static string GetInstanceKey(SettingDefinition definition, string? instancePath) {

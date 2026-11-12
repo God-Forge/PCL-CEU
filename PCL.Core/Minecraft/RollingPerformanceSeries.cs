@@ -1,4 +1,4 @@
-namespace PCL.Core.Minecraft;
+﻿namespace PCL.Core.Minecraft;
 
 /// <summary>一次性能采样。</summary>
 public readonly record struct PerformancePoint(DateTime Time, long WorkingSetMb, double CpuPercent, int Threads);
@@ -11,6 +11,10 @@ public sealed class RollingPerformanceSeries {
 
     private readonly Queue<PerformancePoint> _points;
 
+    // 采样在后台线程写、报告在主线程读，必须加锁；
+    // 否则枚举期间被修改会抛「Collection was modified」或读到不完整的统计。
+    private readonly object _gate = new();
+
     public RollingPerformanceSeries(int capacity = 60) {
         Capacity = Math.Max(2, capacity);
         _points = new Queue<PerformancePoint>(Capacity);
@@ -18,32 +22,38 @@ public sealed class RollingPerformanceSeries {
 
     public int Capacity { get; }
 
-    public IReadOnlyList<PerformancePoint> Points => _points.ToList();
+    public IReadOnlyList<PerformancePoint> Points { get { lock (_gate) return _points.ToList(); } }
 
-    public int Count => _points.Count;
+    public int Count { get { lock (_gate) return _points.Count; } }
 
-    public PerformancePoint? Latest => _points.Count == 0 ? null : _points.Last();
+    public PerformancePoint? Latest { get { lock (_gate) return _points.Count == 0 ? null : _points.Last(); } }
 
     /// <summary>加入新采样；超过容量时丢弃最旧的。</summary>
     public void Add(PerformancePoint point) {
-        _points.Enqueue(point);
-        while (_points.Count > Capacity) _points.Dequeue();
+        lock (_gate) {
+            _points.Enqueue(point);
+            while (_points.Count > Capacity) _points.Dequeue();
+        }
     }
 
-    public void Clear() => _points.Clear();
+    public void Clear() { lock (_gate) _points.Clear(); }
 
-    public double AverageCpu => _points.Count == 0 ? 0 : _points.Average(point => point.CpuPercent);
+    public double AverageCpu { get { lock (_gate) return _points.Count == 0 ? 0 : _points.Average(point => point.CpuPercent); } }
 
-    public double PeakCpu => _points.Count == 0 ? 0 : _points.Max(point => point.CpuPercent);
+    public double PeakCpu { get { lock (_gate) return _points.Count == 0 ? 0 : _points.Max(point => point.CpuPercent); } }
 
-    public double AverageWorkingSetMb => _points.Count == 0 ? 0 : _points.Average(point => point.WorkingSetMb);
+    public double AverageWorkingSetMb { get { lock (_gate) return _points.Count == 0 ? 0 : _points.Average(point => point.WorkingSetMb); } }
 
-    public long PeakWorkingSetMb => _points.Count == 0 ? 0 : _points.Max(point => point.WorkingSetMb);
+    public long PeakWorkingSetMb { get { lock (_gate) return _points.Count == 0 ? 0 : _points.Max(point => point.WorkingSetMb); } }
 
     /// <summary>首尾采样的时间跨度。</summary>
-    public TimeSpan Duration => _points.Count < 2
-        ? TimeSpan.Zero
-        : _points.Last().Time - _points.First().Time;
+    public TimeSpan Duration {
+        get {
+            lock (_gate) {
+                return _points.Count < 2 ? TimeSpan.Zero : _points.Last().Time - _points.First().Time;
+            }
+        }
+    }
 
 }
 

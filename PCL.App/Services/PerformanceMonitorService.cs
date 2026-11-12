@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using MeloongCore;
 using PCL.Core.Minecraft;
 
@@ -32,10 +32,18 @@ public static class PerformanceMonitorService {
 
     /// <summary>停止采样并返回报告；没有数据时返回 <c>null</c>。</summary>
     public static string? Stop(LaunchTimingRecord? timing = null) {
+        var loop = _loop;
         try {
             _cancellation?.Cancel();
         } catch {
             // 取消失败不影响结果
+        }
+        // 等采样线程收尾后再汇总，避免读到写了一半的数据；
+        // 有超时兜底，不让界面卡在这里
+        try {
+            loop?.Wait(TimeSpan.FromMilliseconds(800));
+        } catch (AggregateException) {
+            // 采样线程自身的异常已在循环内记录
         }
         var series = _series;
         _series = null;

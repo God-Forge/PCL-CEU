@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace PCL.Core.Minecraft;
 
@@ -28,7 +28,7 @@ public static class OptionsTxtUpdater {
             ? (helpChinese ? "zh_cn" : "en_us")
             : current.ToLowerInvariant();
         if (!versionValid || vanillaMajor <= 10) {
-            required = required.Substring(0, required.Length - 2) + required.Substring(required.Length - 2).ToUpperInvariant();
+            required = ToLegacyLanguageCode(required);
         }
 
         var changed = current != required;
@@ -68,6 +68,17 @@ public static class OptionsTxtUpdater {
             builder.Append(pair.Key).Append(':').Append(pair.Value).Append("\r\n");
         }
         File.WriteAllText(path, builder.ToString(), Encoding.UTF8);
+    }
+
+    /// <summary>
+    /// 老版本要求 ll_CC 形式（如 zh_cn → zh_CN）。
+    /// 值不是两段结构时保持原样——空串、"lzh" 这类短值直接截取会抛异常或产生无效语言码。
+    /// </summary>
+    public static string ToLegacyLanguageCode(string? lang) {
+        if (string.IsNullOrEmpty(lang)) return lang ?? "";
+        var parts = lang.Split('_');
+        if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length != 2) return lang;
+        return parts[0] + "_" + parts[1].ToUpperInvariant();
     }
 
 }

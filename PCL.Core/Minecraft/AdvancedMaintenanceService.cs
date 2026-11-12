@@ -46,7 +46,9 @@ public static class AdvancedMaintenanceService {
         Directory.CreateDirectory(temp);
         try {
             CopyDirectory(instanceFolder, Path.Combine(temp, "instance"), path => {
-                var relative = path.Substring(instanceFolder.Length + 1);
+                // 用 GetRelativePath 而不是按长度截取：实例路径带尾分隔符时
+                // Substring(Length + 1) 会多切掉首字符（mods.jar → ods.jar）
+                var relative = Path.GetRelativePath(instanceFolder, path);
                 // 有勾选规则时逐文件匹配，否则退回粗粒度开关
                 return rules is { IsEmpty: false }
                     ? rules.ShouldInclude(relative)
@@ -230,7 +232,7 @@ public static class AdvancedMaintenanceService {
         Directory.CreateDirectory(target);
         foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories)) {
             if (!include(file)) continue;
-            var relative = file.Substring(source.Length + 1);
+            var relative = Path.GetRelativePath(source, file);
             var destination = Path.Combine(target, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(file, destination, true);

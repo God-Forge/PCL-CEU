@@ -1,4 +1,4 @@
-using PCL.Core.Net;
+﻿using PCL.Core.Net;
 using PCL.Core.Resources;
 
 namespace PCL.Core.Mods;
@@ -48,6 +48,12 @@ public sealed class ModUpdateApplier {
             return new ModUpdateApplyResult { Success = false, Message = "原文件不存在：" + oldFilePath };
         }
         var latest = update.LatestFile;
+        // 文件名来自远端元数据，必须限制为单段合法名称，
+        // 否则空名会把文件写到 mods 目录本身、含 .. 能写到 mods 之外
+        var fileNameProblem = ValidateFileName(latest.FileName);
+        if (fileNameProblem is not null) {
+            return new ModUpdateApplyResult { Success = false, Message = fileNameProblem };
+        }
         var newPath = Path.Combine(modsFolder, latest.FileName);
         var tempPath = newPath + ".downloading";
         try {
@@ -125,6 +131,17 @@ public sealed class ModUpdateApplier {
         } catch {
             // 清理失败不影响结果
         }
+    }
+
+    /// <summary>校验远端文件名是否可作为 mods 下的一级文件名；合法时返回 null。</summary>
+    public static string? ValidateFileName(string? fileName) {
+        if (string.IsNullOrWhiteSpace(fileName)) return "新版本缺少文件名。";
+        if (fileName is "." or "..") return "新版本文件名非法：" + fileName;
+        if (fileName.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0) {
+            return "新版本文件名含有路径分隔符或非法字符：" + fileName;
+        }
+        if (fileName.Contains("..")) return "新版本文件名非法：" + fileName;
+        return null;
     }
 
 }

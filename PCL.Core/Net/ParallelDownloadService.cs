@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -11,11 +11,17 @@ namespace PCL.Core.Net;
 /// </summary>
 public sealed class ParallelDownloadService : IDownloadService, IDisposable {
 
-    private readonly HttpDownloadService _single = new();
+    private readonly HttpDownloadService _single;
     private readonly HttpClient _client;
+    private readonly bool _ownsSingle;
 
-    public ParallelDownloadService() {
-        var handler = new HttpClientHandler {
+    public ParallelDownloadService() : this(null, null) { }
+
+    /// <summary>供测试注入自定义处理器与单线程降级服务。</summary>
+    public ParallelDownloadService(HttpMessageHandler? handler, HttpDownloadService? single) {
+        _ownsSingle = single is null;
+        _single = single ?? new HttpDownloadService();
+        handler ??= new HttpClientHandler {
             AutomaticDecompression = DecompressionMethods.None,
             AllowAutoRedirect = true
         };
@@ -40,7 +46,7 @@ public sealed class ParallelDownloadService : IDownloadService, IDisposable {
 
         long? total = null;
         try {
-            total = await ProbeLengthAsync(request.Url, cancellationToken).ConfigureAwait(false);
+            total = await ProbeLengthAsync(request.Url, request, cancellationToken).ConfigureAwait(false);
         } catch {
             total = null;
         }
@@ -107,8 +113,9 @@ public sealed class ParallelDownloadService : IDownloadService, IDisposable {
         }
     }
 
-    private async Task<long?> ProbeLengthAsync(string url, CancellationToken cancellationToken) {
+    private async Task<long?> ProbeLengthAsync(string url, DownloadRequest request, CancellationToken cancellationToken) {
         using var message = new HttpRequestMessage(HttpMethod.Get, url);
+        ApplyBrowserHeaders(message, request);
         message.Headers.Range = new RangeHeaderValue(0, 0);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
@@ -129,6 +136,7 @@ public sealed class ParallelDownloadService : IDownloadService, IDisposable {
         for (var attempt = 0; attempt <= request.MaxRetries; attempt++) {
             try {
                 using var message = new HttpRequestMessage(HttpMethod.Get, url);
+                ApplyBrowserHeaders(message, request);
                 message.Headers.Range = new RangeHeaderValue(start, end);
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(5, request.TimeoutSeconds)));
@@ -139,12 +147,20 @@ public sealed class ParallelDownloadService : IDownloadService, IDisposable {
                 using var output = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true);
                 var buffer = new byte[81920];
                 long written = 0;
+                var speedWatch = System.Diagnostics.Stopwatch.StartNew();
                 while (true) {
                     var read = await input.ReadAsync(buffer, 0, buffer.Length, timeout.Token).ConfigureAwait(false);
                     if (read <= 0) break;
                     await output.WriteAsync(buffer, 0, read, timeout.Token).ConfigureAwait(false);
                     written += read;
                     onRead(read);
+                    // 与单线程下载保持一致的限速：按分片数均摊，避免各分片各自占满额度
+                    if (request.SpeedLimitBytesPerSecond > 0) {
+                        var share = Math.Max(1, request.ParallelCount);
+                        var expectedMs = written * 1000d / (request.SpeedLimitBytesPerSecond / (double)share);
+                        var delay = expectedMs - speedWatch.Elapsed.TotalMilliseconds;
+                        if (delay > 0) await Task.Delay((int)Math.Min(delay, 1000), cancellationToken).ConfigureAwait(false);
+                    }
                 }
                 if (written != end - start + 1) throw new IOException("分片长度不一致。");
                 return;
@@ -176,8 +192,17 @@ public sealed class ParallelDownloadService : IDownloadService, IDisposable {
     }
 
     public void Dispose() {
-        _single.Dispose();
+        // 只释放自己创建的降级服务；外部传入的由调用方负责
+        if (_ownsSingle) _single.Dispose();
         _client.Dispose();
+    }
+
+    /// <summary>按请求设置补上浏览器风格的请求头（防盗链站点需要）。</summary>
+    private static void ApplyBrowserHeaders(HttpRequestMessage message, DownloadRequest request) {
+        if (!request.SimulateBrowserHeaders) return;
+        message.Headers.TryAddWithoutValidation("Accept",
+            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+        message.Headers.TryAddWithoutValidation("Referer", "https://www.minecraft.net/");
     }
 
 }

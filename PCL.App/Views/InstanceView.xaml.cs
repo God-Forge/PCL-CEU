@@ -10,6 +10,9 @@ public partial class InstanceView : System.Windows.Controls.UserControl {
 
     private IReadOnlyList<MinecraftInstanceLocation> _instances = Array.Empty<MinecraftInstanceLocation>();
     private string _page = "overall";
+    // 刷新期间设置 SelectedIndex 会同步触发 SelectionChanged，
+    // 若不抑制，每次刷新都会构造两个页面实例并重复扫描实例
+    private bool _refreshing;
 
     public InstanceView() {
         InitializeComponent();
@@ -23,9 +26,13 @@ public partial class InstanceView : System.Windows.Controls.UserControl {
         var selected = AppServices.SelectedInstanceName;
         _instances = AppServices.MinecraftFolders.ScanAll();
         InstanceBox.ItemsSource = _instances.Select(instance => $"{instance.Version.Id} · {instance.Folder.Name}").ToList();
-        var index = _instances.ToList().FindIndex(instance =>
-            string.Equals(instance.Version.Folder, selected, StringComparison.OrdinalIgnoreCase));
-        InstanceBox.SelectedIndex = index >= 0 ? index : (_instances.Count > 0 ? 0 : -1);
+        var index = PCL.Core.Minecraft.InstanceSelectionResolver.FindIndex(_instances, selected);
+        _refreshing = true;
+        try {
+            InstanceBox.SelectedIndex = index >= 0 ? index : (_instances.Count > 0 ? 0 : -1);
+        } finally {
+            _refreshing = false;
+        }
         if (_instances.Count == 0) {
             AppServices.SelectedInstanceName = null;
             PageHost.Content = new TextBlock {
@@ -39,6 +46,8 @@ public partial class InstanceView : System.Windows.Controls.UserControl {
     }
 
     private void SelectInstance() {
+        // 刷新过程中的选中变化不重复建页面，由 Refresh 自己统一处理
+        if (_refreshing) return;
         if (InstanceBox.SelectedIndex < 0 || InstanceBox.SelectedIndex >= _instances.Count) return;
         var instance = _instances[InstanceBox.SelectedIndex];
         AppServices.SelectedInstanceName = instance.Version.Folder;

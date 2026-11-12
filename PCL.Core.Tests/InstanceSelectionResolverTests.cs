@@ -1,4 +1,4 @@
-using PCL.Core.Minecraft;
+﻿using PCL.Core.Minecraft;
 
 namespace PCL.Core.Tests;
 
@@ -28,6 +28,27 @@ public class InstanceSelectionResolverTests {
         var selection = InstanceSelectionResolver.Resolve(instances, 0);
         await Assert.That(selection!.Value.VersionFolder).IsEqualTo("custom-folder");
         await Assert.That(selection.Value.VersionFolder).IsNotEqualTo("vanilla-id");
+    }
+
+    [Test]
+    public async Task 按文件夹名查找下标() {
+        var instances = new[] {
+            Location(@"D:\mc", "1.20.1", "1.20.1"),
+            Location(@"D:\mc", "fabric-1.20.1", "id-x"),
+            Location(@"E:\mc", "1.20.1", "1.20.1")
+        };
+        await Assert.That(InstanceSelectionResolver.FindIndex(instances, "fabric-1.20.1")).IsEqualTo(1);
+        await Assert.That(InstanceSelectionResolver.FindIndex(instances, "1.20.1")).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task 找不到时返回负一() {
+        var instances = new[] { Location(@"D:\mc", "1.20.1", "1.20.1") };
+        await Assert.That(InstanceSelectionResolver.FindIndex(instances, "1.19.2")).IsEqualTo(-1);
+        await Assert.That(InstanceSelectionResolver.FindIndex(instances, null)).IsEqualTo(-1);
+        await Assert.That(InstanceSelectionResolver.FindIndex(instances, "")).IsEqualTo(-1);
+        await Assert.That(InstanceSelectionResolver.FindIndex([], "1.20.1")).IsEqualTo(-1);
+        await Assert.That(InstanceSelectionResolver.FindIndex(null, "1.20.1")).IsEqualTo(-1);
     }
 
     [Test]

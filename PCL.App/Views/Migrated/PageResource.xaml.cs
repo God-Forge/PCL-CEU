@@ -1,4 +1,4 @@
-using PCL.App.Controls;
+﻿using PCL.App.Controls;
 using System.Windows;
 using MeloongCore;
 using PCL.App.Services;
@@ -91,8 +91,13 @@ public partial class PageResource : PCL.App.Controls.MyScrollViewer {
         _ => ResourceKind.Mod
     };
 
+    // 慢网络下连点翻页/搜索会并行发起多个请求，只让最新一次提交结果
+    private readonly PCL.Core.Ui.RequestGeneration _searchGeneration = new();
+
     private async Task RunSearchAsync(int offset) {
-        _offset = Math.Max(0, offset);
+        var generation = _searchGeneration.Start();
+        var localOffset = Math.Max(0, offset);
+        _offset = localOffset;
         PanLoad.Visibility = Visibility.Visible;
         PanContent.Visibility = Visibility.Collapsed;
         HintError.Visibility = Visibility.Collapsed;
@@ -100,12 +105,14 @@ public partial class PageResource : PCL.App.Controls.MyScrollViewer {
             var result = await _search.SearchAsync(new ResourceSearchQuery {
                 Text = TextSearchName.Text.Trim(),
                 Kind = Kind,
-                Offset = _offset,
+                Offset = localOffset,
                 Limit = 20,
                 MinecraftVersion = SelectedMinecraftVersion(),
                 Category = SelectedCategory(),
                 Sources = SelectedSources()
             });
+            // 已被更晚的请求取代：丢弃本次结果，避免旧内容覆盖新内容
+            if (!_searchGeneration.IsCurrent(generation)) return;
             var projects = result.Projects;
             _lastCount = projects.Count;
             PanProjects.Children.Clear();
@@ -153,8 +160,8 @@ public partial class PageResource : PCL.App.Controls.MyScrollViewer {
                     Child = panel
                 });
             }
-            LabPage.Text = (_offset / 20 + 1).ToString();
-            BtnPageLeft.IsEnabled = _offset > 0;
+            LabPage.Text = (localOffset / 20 + 1).ToString();
+            BtnPageLeft.IsEnabled = localOffset > 0;
             BtnPageRight.IsEnabled = _lastCount >= 20;
             PanLoad.Visibility = Visibility.Collapsed;
             PanContent.Visibility = Visibility.Visible;

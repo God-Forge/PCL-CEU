@@ -169,8 +169,16 @@ public partial class PageLaunchLeft : PCL.App.Controls.MyPageLeft {
             validator: LoginNameValidator.Validate);
         if (name is null) return;
         var normalized = LoginNameValidator.Normalize(name);
-        AppServices.CurrentLogin = OfflineLoginService.Create(normalized);
-        Logger.Info($"已切换到离线账号：{normalized}");
+        try {
+            // 必须走 LoginSessionService：它会把账号写入账号库并持久化，
+            // 同时触发 Changed 让其它页面刷新。直接赋值 AppServices.CurrentLogin
+            // 会导致本次切换的账号重启后丢失、订阅方也不更新。
+            LoginSessionService.SetOffline(normalized);
+            Logger.Info($"已切换到离线账号：{normalized}");
+        } catch (InvalidOperationException ex) {
+            NotificationService.Warning(ex.Message, "切换账号");
+            return;
+        }
         RefreshPageState();
     }
 

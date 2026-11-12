@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 
 namespace PCL.Core.Minecraft;
 
@@ -52,18 +52,24 @@ public static class NativesExtractor {
                     if (info.Exists) {
                         try {
                             info.Delete();
-                        } catch (UnauthorizedAccessException) {
+                        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                            // 文件正被运行中的游戏占用时抛的是 IOException（共享冲突），
+                            // 这里只跳过这一个文件，不能中断整轮解压
                             failed.Add(path);
-                            break;
+                            continue;
                         }
                     }
 
-                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                    using (var input = entry.Open())
-                    using (var output = File.Create(path)) {
+                    try {
+                        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                        using var input = entry.Open();
+                        using var output = File.Create(path);
                         input.CopyTo(output);
+                        extracted.Add(path);
+                    } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                        failed.Add(path);
+                        continue;
                     }
-                    extracted.Add(path);
                 }
             }
         }
@@ -73,9 +79,10 @@ public static class NativesExtractor {
             try {
                 File.Delete(file);
                 deleted.Add(file);
-            } catch (UnauthorizedAccessException) {
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                // 被占用的旧 DLL 只跳过，不打断整轮清理
                 failed.Add(file);
-                break;
+                continue;
             }
         }
 

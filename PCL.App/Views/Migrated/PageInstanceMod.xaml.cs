@@ -434,22 +434,26 @@ public partial class PageInstanceMod : PCL.App.Controls.MyPageRight {
         if (confirm != MessageBoxResult.Yes) return;
         BtnSelectUpdate.IsEnabled = false;
         var applier = new ModUpdateApplier();
+        // 快照当前实例的 mods 目录与 Mod 列表：批量更新是跨多次 await 的长流程，
+        // 期间用户可能切换实例或页面重新加载并改写 _modsFolder/_mods，
+        // 若循环内继续读字段，后半段更新会写进另一个实例
+        var modsFolder = _modsFolder!;
+        var modsSnapshot = _mods.ToList();
         var succeeded = 0;
         var failures = new List<string>();
         var entries = new List<ModUpdateSnapshotEntry>();
         try {
-            foreach (var item in updatable) {
-                var mod = _mods.FirstOrDefault(candidate =>
-                    string.Equals(candidate.ModId, item.ModId, StringComparison.OrdinalIgnoreCase));
-                if (mod is null) continue;
-                var result = await applier.ApplyAsync(item, _modsFolder!, mod.FilePath);
+            var plans = PCL.Core.Mods.ModUpdateBatchPlanner.Build(updatable, modsSnapshot);
+            foreach (var plan in plans) {
+                var item = plan.Update;
+                var result = await applier.ApplyAsync(item, modsFolder, plan.LocalFilePath);
                 if (result.Success) {
                     succeeded++;
                     RecentChangeService.Record(PCL.Core.Minecraft.RecentChangeKind.ModUpdate,
                         item.ModId, $"{item.LocalVersion} → {item.LatestVersion}");
                     entries.Add(new ModUpdateSnapshotEntry {
                         ModId = item.ModId,
-                        OldFileName = mod.FileName,
+                        OldFileName = plan.LocalFileName,
                         NewFileName = Path.GetFileName(result.NewPath),
                         BackupPath = result.BackupPath ?? ""
                     });
@@ -459,7 +463,7 @@ public partial class PageInstanceMod : PCL.App.Controls.MyPageRight {
                 }
             }
             // 记录快照，便于整体回滚
-            var snapshot = ModUpdateSnapshotStore.Record(_modsFolder!, entries);
+            var snapshot = ModUpdateSnapshotStore.Record(modsFolder, entries);
             await ReloadModsAsync();
             var summary = $"已更新 {succeeded} 个 Mod"
                           + (snapshot is null ? "" : "（已记录快照，可回滚）");

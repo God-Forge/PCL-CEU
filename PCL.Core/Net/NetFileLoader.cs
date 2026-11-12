@@ -124,11 +124,15 @@ public sealed class NetLoader : IDisposable {
                         : 0
                 };
 
+                // 每个文件独立的累加器：回调只按差值累加，
+                // 不再读改写共享的 file.BytesReceived（Progress<T> 的回调是异步投递的，
+                // 主流程若先写最终值，排队中的回调会算出负增量导致总进度少算）
+                var accumulator = new ProgressAccumulator();
                 var fileProgress = new Progress<DownloadProgress>(value => {
-                    var delta = value.BytesReceived - file.BytesReceived;
-                    file.BytesReceived = value.BytesReceived;
+                    var delta = accumulator.Report(value.BytesReceived);
+                    if (delta <= 0) return;
                     file.TotalBytes = value.TotalBytes;
-                    if (delta > 0) Interlocked.Add(ref received, delta);
+                    Interlocked.Add(ref received, delta);
                     Report();
                 });
 
@@ -137,6 +141,9 @@ public sealed class NetLoader : IDisposable {
                 if (!string.IsNullOrWhiteSpace(file.Sha1)) {
                     VerifySha1(file.TargetPath, file.Sha1!);
                 }
+                // 结束时补齐差值并写入最终值，保证进度不倒退也不少算
+                var finishDelta = accumulator.Finish(result.Bytes);
+                if (finishDelta > 0) Interlocked.Add(ref received, finishDelta);
                 file.BytesReceived = result.Bytes;
                 file.TotalBytes = result.Bytes;
                 file.State = NetFileState.Finished;

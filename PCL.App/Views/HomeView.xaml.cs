@@ -105,10 +105,22 @@ public partial class HomeView : System.Windows.Controls.UserControl {
     }
 
     private void OpenData_Click(object sender, RoutedEventArgs e) {
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo {
-            FileName = AppServices.Paths.Base,
-            UseShellExecute = true
-        });
+        var path = AppServices.Paths.Base;
+        // 目录不存在或 ShellExecute 失败会抛异常，未捕获会直接终止启动器
+        var problem = PCL.Core.Ui.FolderOpenGuard.Validate(path);
+        if (problem is not null) {
+            NotificationService.Warning(problem, "打开数据目录");
+            return;
+        }
+        try {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo {
+                FileName = path,
+                UseShellExecute = true
+            });
+        } catch (Exception ex) when (ex is not OutOfMemoryException) {
+            MeloongCore.Logger.Error(ex, "打开数据目录失败");
+            NotificationService.Error("打开数据目录失败：" + ex.Message, "打开数据目录");
+        }
     }
 
     private static object SafeExitCode(System.Diagnostics.Process process) {

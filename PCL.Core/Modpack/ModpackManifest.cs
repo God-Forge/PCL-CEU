@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using Newtonsoft.Json.Linq;
 
 namespace PCL.Core.Modpack;
@@ -20,8 +20,17 @@ public sealed class ModpackFileEntry {
     public string Sha1 { get; init; } = "";
     public bool Required { get; init; } = true;
 
-    /// <summary>CurseForge 格式只有项目与文件 ID，没有直接下载地址。</summary>
+    /// <summary>CurseForge 清单里的项目 ID（Modrinth 条目为空）。</summary>
+    public int? ProjectId { get; init; }
+
+    /// <summary>CurseForge 清单里的文件 ID（Modrinth 条目为空）。</summary>
+    public int? FileId { get; init; }
+
+    /// <summary>是否有可直接下载的地址。</summary>
     public bool HasDownload => !string.IsNullOrWhiteSpace(Url);
+
+    /// <summary>是否带有平台标识（可通过 CurseForge API 解析下载地址）。</summary>
+    public bool HasPlatformReference => ProjectId is > 0 && FileId is > 0;
 
 }
 
@@ -89,7 +98,11 @@ public static class ModpackManifestParser {
                 OverridesFolder = json["overrides"]?.ToString() ?? "overrides",
                 Files = files.OfType<JObject>().Select(file => new ModpackFileEntry {
                     Path = "",
-                    Required = file["required"]?.ToObject<bool>() ?? true
+                    Required = file["required"]?.ToObject<bool>() ?? true,
+                    // 保留项目/文件 ID：后续可通过 CurseForge API 解析出下载地址，
+                    // 丢掉它们会让这些文件永远无法安装
+                    ProjectId = file["projectID"]?.ToObject<int?>(),
+                    FileId = file["fileID"]?.ToObject<int?>()
                 }).ToList()
             };
         }

@@ -1,4 +1,4 @@
-namespace PCL.Core.Ui;
+﻿namespace PCL.Core.Ui;
 
 /// <summary>对话框类型，对应 VB 版 MyMsgBoxType。</summary>
 public enum DialogKind {
@@ -71,6 +71,12 @@ public sealed class DialogResult {
     public int? Selection { get; init; }
 
     public bool IsPrimaryButton => ButtonIndex == 1;
+
+    /// <summary>是否没有做出选择（用户直接关闭窗口、或按钮编号无效）。</summary>
+    public bool IsNone => ButtonIndex <= 0;
+
+    /// <summary>未做任何选择时的结果。用于「用户点标题栏 X 关闭」的情况。</summary>
+    public static DialogResult None => new() { ButtonIndex = -1 };
 
     public static DialogResult Cancel(int index) => new() { ButtonIndex = index };
 

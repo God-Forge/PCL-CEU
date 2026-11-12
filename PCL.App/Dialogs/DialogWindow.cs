@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using PCL.Core.Ui;
@@ -37,8 +37,11 @@ public sealed class DialogWindow : Window {
         Content = BuildContent();
     }
 
-    /// <summary>对话框结果，关闭前为默认值。</summary>
-    public DialogResult Result { get; private set; } = new();
+    /// <summary>
+    /// 对话框结果。初始为「未选择」——用户点标题栏 X 关闭时不会被当成
+    /// 点了第一个按钮，否则调用方的 if (choice != 1) return; 会把关闭当成确认。
+    /// </summary>
+    public DialogResult Result { get; private set; } = PCL.Core.Ui.DialogResult.None;
 
     private UIElement BuildContent() {
         var panel = new StackPanel { Margin = new Thickness(20) };

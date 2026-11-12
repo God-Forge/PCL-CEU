@@ -44,13 +44,19 @@ public sealed class VersionManifestService {
     }
 
     public async Task<string> GetVersionUrlAsync(string versionId, CancellationToken cancellationToken = default) {
-        var id = NormalizeId(versionId);
+        if (string.IsNullOrWhiteSpace(versionId)) throw new ArgumentException("版本号不能为空。", nameof(versionId));
         Exception? lastError = null;
         foreach (var manifestUrl in ManifestUrls) {
             try {
                 var manifest = JObject.Parse(await _fetcher.GetStringAsync(manifestUrl, cancellationToken).ConfigureAwait(false));
-                var entry = manifest["versions"]?.OfType<JObject>()
-                    .FirstOrDefault(item => string.Equals(item["id"]?.ToString(), id, StringComparison.OrdinalIgnoreCase));
+                var versions = manifest["versions"]?.OfType<JObject>().ToList() ?? [];
+                // 先按原样精确匹配（manifest 里保存的是原始 id，例如 1.16_combat-3），
+                // 未命中再退回到规范化后的比较，避免下划线被换成连字符后永远匹配不到
+                var entry = versions.FirstOrDefault(item =>
+                                string.Equals(item["id"]?.ToString(), versionId, StringComparison.OrdinalIgnoreCase))
+                            ?? versions.FirstOrDefault(item =>
+                                string.Equals(NormalizeToken(item["id"]?.ToString()), NormalizeToken(versionId),
+                                    StringComparison.OrdinalIgnoreCase));
                 var url = entry?["url"]?.ToString();
                 if (!string.IsNullOrWhiteSpace(url)) return url!;
             } catch (OperationCanceledException) {
@@ -62,8 +68,11 @@ public sealed class VersionManifestService {
         throw new InvalidOperationException($"未能获取 Minecraft {versionId} 的版本 JSON 地址。", lastError);
     }
 
+    /// <summary>宽松比较用：只抹平下划线与连字符的差异，不做其它变换。</summary>
+    private static string NormalizeToken(string? id) => (id ?? "").Replace('_', '-');
+
     private static string NormalizeId(string id) {
-        var normalized = id.Replace('_', '-');
+        var normalized = NormalizeToken(id);
         if (normalized != "1.0" && normalized.EndsWith(".0", StringComparison.Ordinal)) {
             normalized = normalized.Substring(0, normalized.Length - 2);
         }

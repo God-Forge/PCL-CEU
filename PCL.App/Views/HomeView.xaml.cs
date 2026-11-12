@@ -12,8 +12,13 @@ public partial class HomeView : System.Windows.Controls.UserControl {
 
     private IReadOnlyList<MinecraftInstanceLocation> _instances = Array.Empty<MinecraftInstanceLocation>();
 
+    // 同一时刻只保留一个启动会话，切换/重开时把旧会话退订并释放，避免 watcher 与事件越积越多
+    private readonly PCL.Core.Ui.ExclusiveResourceSlot<PCL.Core.Minecraft.LaunchSession> _sessionSlot = new();
+    private EventHandler<PCL.Core.Minecraft.MinecraftGameState>? _stateHandler;
+
     public HomeView() {
         InitializeComponent();
+        Unloaded += (_, _) => ReleaseSession();
         InstanceList.SelectionChanged += (_, _) => {
             // 按索引取真实对象：显示文本首段是版本 JSON 的 id，
             // 与文件夹名可能不同，用它拼路径会指向不存在的目录。
@@ -24,6 +29,24 @@ public partial class HomeView : System.Windows.Controls.UserControl {
             AppServices.SelectedMinecraftPath = selection.Value.MinecraftPath;
         };
         Refresh();
+    }
+
+    /// <summary>退订并释放当前启动会话（不结束游戏进程）。</summary>
+    private void ReleaseSession() {
+        var session = _sessionSlot.Take();
+        if (session is null) return;
+        try {
+            if (_stateHandler is not null) session.Watcher.StateChanged -= _stateHandler;
+        } catch (Exception ex) when (ex is not OutOfMemoryException) {
+            MeloongCore.Logger.Warn(ex, "退订游戏状态失败");
+        }
+        _stateHandler = null;
+        try { session.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) {
+            MeloongCore.Logger.Warn(ex, "释放启动会话失败");
+        }
+        try { session.Process.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) {
+            MeloongCore.Logger.Warn(ex, "释放游戏进程句柄失败");
+        }
     }
 
     private void Refresh_Click(object sender, RoutedEventArgs e) => Refresh();
@@ -40,6 +63,7 @@ public partial class HomeView : System.Windows.Controls.UserControl {
             return;
         }
         try {
+            ReleaseSession();
             var login = AppServices.CurrentLogin ?? OfflineLoginService.Create(Environment.UserName);
             var session = LaunchService.Launch(
                 instance.Folder.Path,
@@ -59,8 +83,9 @@ public partial class HomeView : System.Windows.Controls.UserControl {
                 LaunchParameterService.ResolvePreLaunchCommand(instance),
                 LaunchParameterService.ResolvePreLaunchWait(instance));
             var process = session.Process;
+            _sessionSlot.Swap(session);
             StatusText.Text = $"已启动 {instance.Version.Id}，进程 {process.Id}，Java {java.Version}";
-            session.Watcher.StateChanged += (_, state) => DispatcherService.Invoke(() => {
+            _stateHandler = (_, state) => DispatcherService.Invoke(() => {
                 StatusText.Text = state switch {
                     MinecraftGameState.Loading => $"正在启动 {instance.Version.Id}……",
                     MinecraftGameState.Running => $"{instance.Version.Id} 正在运行（PID {process.Id}）",
@@ -69,6 +94,7 @@ public partial class HomeView : System.Windows.Controls.UserControl {
                     _ => $"游戏已退出，退出码 {SafeExitCode(process)}"
                 };
             });
+            session.Watcher.StateChanged += _stateHandler;
             await Task.Delay(1500);
             if (process.HasExited) {
                 System.Windows.MessageBox.Show($"游戏进程已退出，退出码 {process.ExitCode}。请查看日志以获取详细原因。", "启动", MessageBoxButton.OK, MessageBoxImage.Warning);

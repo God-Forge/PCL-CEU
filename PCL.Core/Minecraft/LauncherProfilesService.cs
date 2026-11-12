@@ -8,6 +8,9 @@ public sealed class LauncherProfilesResult {
     public bool Success { get; init; }
     public Exception? Error { get; init; }
 
+    /// <summary>原文件损坏被重建时，旧内容的备份路径（未重建时为 null）。</summary>
+    public string? BackupPath { get; init; }
+
 }
 
 /// <summary>
@@ -44,14 +47,34 @@ public static class LauncherProfilesService {
             Apply(mcFolder, name, clientToken);
             return new LauncherProfilesResult { Success = true };
         } catch (Exception first) {
+            // 只有「文件内容确实损坏」才重建；IO/权限类失败不应删除用户的文件，
+            // 该文件除 PCL 的 profile 外还存有其他启动器的账号数据库与用户手工档案。
+            if (first is not Newtonsoft.Json.JsonException and not FormatException) {
+                return new LauncherProfilesResult { Success = false, Error = first };
+            }
+            string? backupPath = null;
             try {
-                File.Delete(Path.Combine(mcFolder, "launcher_profiles.json"));
+                backupPath = BackupBrokenFile(mcFolder);
                 Apply(mcFolder, name, clientToken);
-                return new LauncherProfilesResult { Success = true };
+                return new LauncherProfilesResult { Success = true, BackupPath = backupPath };
             } catch (Exception second) {
-                return new LauncherProfilesResult { Success = false, Error = new AggregateException(first, second) };
+                return new LauncherProfilesResult {
+                    Success = false,
+                    Error = new AggregateException(first, second),
+                    BackupPath = backupPath
+                };
             }
         }
+    }
+
+    /// <summary>把损坏的文件改名备份（不删除），返回备份路径。</summary>
+    private static string? BackupBrokenFile(string mcFolder) {
+        var path = Path.Combine(mcFolder, "launcher_profiles.json");
+        if (!File.Exists(path)) return null;
+        var backup = path + ".broken-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        File.Move(path, backup, overwrite: true);
+        Logger.Warn("launcher_profiles.json 内容损坏，已备份到：" + backup);
+        return backup;
     }
 
     private static void Apply(string mcFolder, string name, string clientToken) {

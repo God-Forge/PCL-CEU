@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 
 namespace PCL.Core.Minecraft;
 
@@ -171,11 +171,25 @@ public static class ForgelikeInjectorRunner {
 
         string[] lines;
         lock (gate) lines = lastResults.ToArray();
-        if (lines.Reverse().Take(5).Any(line => line == "true")) return;
+        var succeeded = lines.Reverse().Take(5).Any(line => line == "true");
+        var tail = string.Join(Environment.NewLine, lines.Skip(Math.Max(0, lines.Length - 5)));
+        var failure = BuildFailureException(loaderName, succeeded, cancellationToken.IsCancellationRequested, tail);
+        if (failure is null) return;
 
         trace?.Invoke(string.Join(Environment.NewLine, lines));
-        var tail = string.Join(Environment.NewLine, lines.Skip(Math.Max(0, lines.Length - 5)));
-        throw new InvalidOperationException($"{loaderName} 安装器出错，日志结束部分为：" + Environment.NewLine + tail);
+        if (failure is OperationCanceledException canceled) throw new OperationCanceledException("安装已取消。", canceled);
+        throw failure;
+    }
+
+    /// <summary>
+    /// 根据安装结果构造失败异常：成功返回 null；
+    /// 用户取消返回 OperationCanceledException（不能显示成「安装器出错」）；其余为真失败。
+    /// </summary>
+    public static Exception? BuildFailureException(string loaderName, bool succeeded, bool canceled, string logTail) {
+        if (succeeded) return null;
+        if (canceled) return new OperationCanceledException("安装已取消。");
+        return new InvalidOperationException(
+            $"{loaderName} 安装器出错，日志结束部分为：" + Environment.NewLine + logTail);
     }
 
 }

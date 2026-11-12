@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using PCL.Core.Minecraft;
@@ -138,9 +138,11 @@ public sealed class InstallTargetDialog : Window {
             Text = _editor.Current.Get(component) ?? ""
         };
         box.TextChanged += (_, _) => {
+            // 立即同步到编辑器：否则用户改了内容却没提交时，点「恢复」会先用
+            // _editor.Current 覆盖全部文本框，未提交的输入被静默丢弃
+            _editor.Set(component, box.Text);
             var comparison = _editor.Comparisons.FirstOrDefault(item => item.Component == component);
             if (comparison is null) return;
-            // 只更新按钮可用性，避免每次输入都重建状态
             if (_restoreButtons.TryGetValue(component, out var restore)) {
                 restore.IsEnabled = !string.Equals(box.Text.Trim(), comparison.Initial ?? "", StringComparison.OrdinalIgnoreCase);
             }
@@ -171,6 +173,9 @@ public sealed class InstallTargetDialog : Window {
     private void Refresh() {
         foreach (var (component, box) in _boxes) {
             var value = _editor.Current.Get(component) ?? "";
+            // 编辑器会 trim，用户输入带空格时两者不相等；
+            // 这种情况说明内容已同步，不必覆盖，免得光标跳动
+            if (string.Equals(box.Text.Trim(), value, StringComparison.Ordinal)) continue;
             if (!string.Equals(box.Text, value, StringComparison.Ordinal)) box.Text = value;
         }
         foreach (var (component, button) in _restoreButtons) {

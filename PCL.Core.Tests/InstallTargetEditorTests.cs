@@ -1,4 +1,4 @@
-using PCL.Core.Minecraft;
+﻿using PCL.Core.Minecraft;
 
 namespace PCL.Core.Tests;
 
@@ -71,6 +71,34 @@ public class InstallTargetEditorTests {
     [Test]
     public async Task 初始目标为null时抛出() {
         await Assert.ThrowsAsync<ArgumentNullException>(() => Task.FromResult(new InstallTargetEditor(null!)));
+    }
+
+
+    [Test]
+    public async Task 输入后立即恢复会回到初始值() {
+        var editor = new InstallTargetEditor(Initial());
+        var component = InstallTargetComponent.Minecraft;
+        var initial = editor.Current.Get(component);
+
+        // 模拟用户在文本框里输入（界面现在会立即 Set 到编辑器）
+        editor.Set(component, "1.21.1");
+        await Assert.That(editor.Current.Get(component)).IsEqualTo("1.21.1");
+
+        // 随后点「恢复」：必须回到初始值，而不是保留用户输入
+        editor.Restore(component);
+        await Assert.That(editor.Current.Get(component)).IsEqualTo(initial);
+    }
+
+    [Test]
+    public async Task 编辑后恢复全部会回到初始状态() {
+        var editor = new InstallTargetEditor(Initial());
+        foreach (var component in new[] {
+                     InstallTargetComponent.Minecraft, InstallTargetComponent.Fabric
+                 }) {
+            editor.Set(component, "edited");
+        }
+        editor.RestoreAll();
+        await Assert.That(InstallTargetComparer.HasChanges(editor.Initial, editor.Current)).IsFalse();
     }
 
 }

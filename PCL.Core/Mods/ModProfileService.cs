@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 using Newtonsoft.Json.Linq;
 
@@ -172,8 +172,25 @@ public static class ModProfileService {
                 }
             }
             return library;
-        } catch {
+        } catch (Exception ex) when (ex is not OutOfMemoryException) {
+            // 不能静默返回空库：调用方（如 Capture）随后会 Save 覆盖原文件，
+            // 用户的既有配置档会无声丢失。先把损坏文件改名备份，再返回空库。
+            TryBackupBrokenStore(path, ex);
             return new ModProfileLibrary();
+        }
+    }
+
+    /// <summary>把无法解析的配置档文件改名备份（不删除），返回备份路径。</summary>
+    private static string? TryBackupBrokenStore(string path, Exception reason) {
+        try {
+            if (!File.Exists(path)) return null;
+            var backup = path + ".broken-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            File.Move(path, backup, overwrite: true);
+            Logger.Warn(reason, "Mod 配置档损坏，已备份到：" + backup);
+            return backup;
+        } catch (Exception ex) when (ex is not OutOfMemoryException) {
+            Logger.Warn(ex, "备份损坏的 Mod 配置档失败");
+            return null;
         }
     }
 
